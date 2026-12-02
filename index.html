@@ -1,0 +1,2683 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ARCANE FINGERS: MAESTRO DE MAGIA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-core@4.17.0/dist/tf-core.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-converter@4.17.0/dist/tf-converter.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-webgl@4.17.0/dist/tf-backend-webgl.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/hand-pose-detection@2.0.1/dist/hand-pose-detection.min.js"></script>
+  <style>
+    :root {
+      --bg-dark: #0b0d17;
+      --panel-bg: rgba(15, 20, 38, 0.92);
+      --panel-border: #d4af37;
+      --arcane-cyan: #38bdf8;
+      --arcane-purple: #a855f7;
+      --gold: #fbbf24;
+      --text-main: #f8fafc;
+      --text-muted: #cbd5e1;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body, html {
+      width: 100%; height: 100%; overflow: hidden;
+      background-color: var(--bg-dark);
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      color: var(--text-main);
+    }
+    #game-wrapper { position: relative; width: 100vw; height: 100vh; overflow: hidden; }
+    canvas#gameCanvas { display: block; width: 100%; height: 100%; }
+
+    .btn-arcane {
+      background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+      border: 2px solid var(--panel-border);
+      color: var(--text-main);
+      font-family: 'Inter', sans-serif;
+      font-weight: 700; font-size: 1.05rem;
+      padding: 12px 24px; border-radius: 12px; cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
+      display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+    }
+    .btn-arcane:hover:not(:disabled) {
+      transform: translateY(-2px);
+      border-color: #fde047;
+      box-shadow: 0 0 20px rgba(251, 191, 36, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    }
+    .btn-arcane:active:not(:disabled) { transform: translateY(1px); }
+    .btn-arcane:disabled { opacity: 0.45; cursor: not-allowed; border-color: #475569; }
+    .btn-primary { background: linear-gradient(180deg, #3b82f6 0%, #1d4ed8 100%); border-color: #93c5fd; }
+    .btn-primary:hover:not(:disabled) { border-color: #ffffff; box-shadow: 0 0 22px rgba(59, 130, 246, 0.65); }
+    .btn-danger { background: linear-gradient(180deg, #dc2626 0%, #991b1b 100%); border-color: #fca5a5; }
+
+    .overlay-screen {
+      position: absolute; inset: 0; display: none;
+      flex-direction: column; align-items: center; justify-content: center;
+      background: radial-gradient(circle at center, rgba(15, 23, 42, 0.68) 0%, rgba(7, 10, 20, 0.92) 100%);
+      z-index: 30; padding: 20px; overflow-y: auto;
+    }
+    .overlay-screen.active { display: flex; }
+
+    .title-logo {
+      font-family: 'Cinzel', serif; font-weight: 900;
+      font-size: clamp(2.4rem, 5vw, 4.4rem); letter-spacing: 3px; text-align: center;
+      background: linear-gradient(180deg, #fef08a 0%, #f59e0b 55%, #b45309 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text;
+      filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.9)) drop-shadow(0 0 24px rgba(245, 158, 11, 0.4));
+      margin-bottom: 6px;
+    }
+    .subtitle-logo {
+      font-family: 'Cinzel', serif; font-weight: 700;
+      font-size: clamp(1.1rem, 2.2vw, 1.65rem); letter-spacing: 6px;
+      color: #7dd3fc;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95), 0 0 15px rgba(56, 189, 248, 0.6);
+      margin-bottom: 28px; text-align: center;
+    }
+    .menu-card {
+      background: var(--panel-bg); border: 2px solid var(--panel-border);
+      border-radius: 18px; padding: 28px; max-width: 780px; width: 100%;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85), 0 0 30px rgba(212, 175, 55, 0.2);
+      backdrop-filter: blur(8px);
+    }
+    .menu-buttons { display: flex; flex-direction: column; gap: 14px; width: 100%; max-width: 340px; margin: 0 auto; }
+
+    #hud-layer { position: absolute; inset: 0; pointer-events: none; display: none; z-index: 15; }
+    #hud-layer.active { display: block; }
+    .hud-panel {
+      pointer-events: auto;
+      background: rgba(11, 15, 29, 0.88);
+      border: 2px solid rgba(212, 175, 55, 0.85);
+      border-radius: 14px; padding: 12px 16px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.75); backdrop-filter: blur(4px);
+    }
+    #hud-stats { position: absolute; top: 14px; left: 14px; width: 290px; }
+    .stat-row { margin-bottom: 8px; }
+    .stat-label { display: flex; justify-content: space-between; font-size: 0.85rem; font-weight: 700; margin-bottom: 3px; text-shadow: 0 1px 3px #000; }
+    .bar-track { width: 100%; height: 12px; background: #1e293b; border-radius: 999px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.2); }
+    .bar-fill { height: 100%; transition: width 0.2s ease; }
+    #hud-zone { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); text-align: center; min-width: 300px; max-width: 470px; }
+    #zone-title { font-family: 'Cinzel', serif; font-size: 1.12rem; font-weight: 800; color: var(--gold); letter-spacing: 1px; }
+    #quest-objective { font-size: 0.88rem; color: #e2e8f0; margin-top: 3px; font-weight: 600; }
+    #hud-camera-box { position: absolute; top: 14px; right: 14px; width: 230px; padding: 10px; text-align: center; }
+    #miniCameraCanvas { width: 100%; height: 135px; background: #020617; border-radius: 10px; border: 1px solid #475569; display: block; }
+    #detected-gesture-badge { margin-top: 6px; padding: 5px 8px; border-radius: 8px; background: #1e293b; border: 1px solid #38bdf8; font-size: 0.82rem; font-weight: 800; color: #7dd3fc; }
+
+    #combat-prompt-box {
+      position: absolute; top: 98px; left: 50%; transform: translateX(-50%);
+      width: min(560px, 92vw);
+      background: rgba(15, 10, 32, 0.94);
+      border: 3px solid #fbbf24; border-radius: 16px;
+      padding: 14px 20px;
+      box-shadow: 0 0 35px rgba(251, 191, 36, 0.45), 0 12px 30px rgba(0, 0, 0, 0.9);
+      display: none; align-items: center; gap: 16px; z-index: 20;
+    }
+    #combat-prompt-box.active { display: flex; }
+    #gesture-diagram-canvas { width: 84px; height: 84px; background: #0f172a; border: 2px solid #38bdf8; border-radius: 12px; flex-shrink: 0; }
+    .combat-alert-title { font-size: 0.92rem; font-weight: 800; color: #fca5a5; text-transform: uppercase; letter-spacing: 0.5px; }
+    .combat-alert-spell { font-size: 1.32rem; font-weight: 900; color: #fde047; margin: 2px 0; }
+    .combat-alert-hint { font-size: 0.9rem; color: #f8fafc; font-weight: 600; }
+
+    #boss-hud { position: absolute; bottom: 86px; left: 50%; transform: translateX(-50%); width: min(560px, 90vw); display: none; text-align: center; z-index: 18; }
+    #boss-hud.active { display: block; }
+
+    #hud-bottom { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; width: max-content; max-width: 96vw; }
+    .quick-key { background: rgba(15, 23, 42, 0.92); border: 1.5px solid #64748b; border-radius: 10px; padding: 7px 12px; font-size: 0.85rem; font-weight: 700; color: #f1f5f9; cursor: pointer; pointer-events: auto; display: flex; align-items: center; gap: 6px; }
+    .quick-key:hover { border-color: var(--gold); color: var(--gold); }
+    .key-badge { background: #334155; color: #fde047; padding: 2px 6px; border-radius: 5px; font-size: 0.78rem; font-weight: 800; }
+
+    #dialogue-box { position: absolute; bottom: 84px; left: 50%; transform: translateX(-50%); width: min(680px, 92vw); display: none; z-index: 25; pointer-events: auto; cursor: pointer; }
+    #dialogue-box.active { display: block; }
+    .pinch-bar-track { width: 100%; height: 6px; background: #1e293b; border-radius: 999px; overflow: hidden; margin-top: 8px; }
+    #dialogue-pinch-fill { width: 0%; height: 100%; background: linear-gradient(90deg, #38bdf8, #fde047); transition: width 0.05s linear; }
+
+    .modal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; max-height: 55vh; overflow-y: auto; padding-right: 4px; margin: 16px 0; }
+    .spell-card { background: rgba(30, 41, 59, 0.85); border: 2px solid #475569; border-radius: 12px; padding: 12px; transition: border-color 0.2s; }
+    .spell-card.unlocked { border-color: #38bdf8; }
+    .spell-card.locked { opacity: 0.55; }
+
+    .calib-layout { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 20px; align-items: start; }
+    @media (max-width: 780px) {
+      .calib-layout { grid-template-columns: 1fr; }
+      #hud-camera-box { width: 175px; }
+      #miniCameraCanvas { height: 100px; }
+    }
+    #calibCanvas { width: 100%; aspect-ratio: 4 / 3; background: #020617; border: 2px solid var(--arcane-cyan); border-radius: 14px; display: block; }
+    .slider-group { margin: 14px 0; }
+    .slider-group label { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: 6px; font-size: 0.95rem; }
+    input[type="range"] { width: 100%; accent-color: var(--gold); height: 8px; cursor: pointer; }
+
+    #toast-banner {
+      position: absolute; top: 198px; left: 50%; transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.95); border: 2px solid #38bdf8; color: #ffffff;
+      padding: 10px 22px; border-radius: 12px; font-weight: 700; font-size: 1rem;
+      box-shadow: 0 8px 25px rgba(0, 0, 0, 0.85);
+      opacity: 0; pointer-events: none; transition: opacity 0.25s ease;
+      z-index: 40; text-align: center; max-width: 90vw;
+    }
+    #toast-banner.show { opacity: 1; }
+    video#webcamVideo { display: none; }
+  </style>
+</head>
+<body>
+  <div id="game-wrapper">
+    <canvas id="gameCanvas"></canvas>
+    <video id="webcamVideo" playsinline muted></video>
+    <div id="toast-banner"></div>
+
+    <div id="hud-layer">
+      <div id="hud-stats" class="hud-panel">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <span style="font-weight:800; color:#fde047; font-size:1rem;">MAGO ARCANO</span>
+          <span id="hud-level" style="background:#1e3a8a; border:1px solid #60a5fa; padding:2px 8px; border-radius:8px; font-weight:800; font-size:0.85rem;">NV. 1</span>
+        </div>
+        <div class="stat-row">
+          <div class="stat-label"><span>VIDA</span><span id="hud-hp-text">100 / 100</span></div>
+          <div class="bar-track"><div id="hud-hp-bar" class="bar-fill" style="width:100%; background:linear-gradient(90deg,#dc2626,#f87171);"></div></div>
+        </div>
+        <div class="stat-row">
+          <div class="stat-label"><span>MANÁ</span><span id="hud-mp-text">100 / 100</span></div>
+          <div class="bar-track"><div id="hud-mp-bar" class="bar-fill" style="width:100%; background:linear-gradient(90deg,#2563eb,#60a5fa);"></div></div>
+        </div>
+        <div class="stat-row" style="margin-bottom:0;">
+          <div class="stat-label"><span>EXPERIENCIA</span><span id="hud-xp-text">0 / 100</span></div>
+          <div class="bar-track"><div id="hud-xp-bar" class="bar-fill" style="width:0%; background:linear-gradient(90deg,#059669,#34d399);"></div></div>
+        </div>
+      </div>
+
+      <div id="hud-zone" class="hud-panel">
+        <div style="display:flex; justify-content:center; align-items:center; gap:8px; margin-bottom:2px;">
+          <span id="stage-badge" style="background:#7c3aed; border:1px solid #c4b5fd; padding:1px 8px; border-radius:6px; font-size:0.75rem; font-weight:800; color:#fff;">NIVEL 1 / 5</span>
+          <div id="zone-title">ISLA DE ARCANUM</div>
+        </div>
+        <div id="quest-objective">Misión: Habla con el Archimagus Eldrin</div>
+      </div>
+
+      <div id="hud-camera-box" class="hud-panel">
+        <canvas id="miniCameraCanvas" width="210" height="135"></canvas>
+        <div id="detected-gesture-badge">Cámara: Inactiva</div>
+        <div style="display:flex; gap:6px; margin-top:6px;">
+          <button class="quick-key" style="flex:1; justify-content:center; padding:5px;" onclick="UI.openCalibration(true)">Calibrar</button>
+          <button class="quick-key" style="flex:1; justify-content:center; padding:5px;" onclick="Game.togglePause()">Pausa</button>
+        </div>
+      </div>
+
+      <div id="combat-prompt-box">
+        <canvas id="gesture-diagram-canvas" width="84" height="84"></canvas>
+        <div style="flex:1;">
+          <div id="combat-alert-title" class="combat-alert-title">¡EL ENEMIGO CARGA UN ATAQUE!</div>
+          <div id="combat-alert-spell" class="combat-alert-spell">UTILIZA ESCUDO ARCANO</div>
+          <div id="combat-alert-hint" class="combat-alert-hint">Junta ambas palmas frente a la cámara</div>
+        </div>
+      </div>
+
+      <div id="boss-hud" class="hud-panel">
+        <div style="display:flex; justify-content:space-between; font-weight:800; margin-bottom:5px;">
+          <span id="boss-name" style="color:#f43f5e; font-family:'Cinzel',serif; font-size:1.05rem;">MALAKOR, SEÑOR DEL VACÍO</span>
+          <span id="boss-phase-badge" style="color:#fde047;">FASE 1 / 3</span>
+        </div>
+        <div class="bar-track" style="height:16px; border-color:#f43f5e;">
+          <div id="boss-hp-bar" class="bar-fill" style="width:100%; background:linear-gradient(90deg,#9f1239,#f43f5e);"></div>
+        </div>
+      </div>
+
+      <div id="dialogue-box" class="hud-panel" onclick="Game.advanceDialogue()">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:8px; flex-wrap:wrap;">
+          <strong id="dialogue-speaker" style="color:#fde047; font-size:1.1rem;">Archimagus Eldrin</strong>
+          <span style="font-size:0.82rem; color:#7dd3fc; font-weight:700;">👌 Pinza (pulgar+índice con dedos abiertos), [E] o clic</span>
+        </div>
+        <p id="dialogue-text" style="font-size:1.02rem; line-height:1.5; color:#f8fafc; margin-bottom:10px;"></p>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
+          <span id="dialogue-counter" style="font-size:0.8rem; color:#94a3b8; font-weight:700;">1 / 3</span>
+          <button class="btn-arcane btn-primary" style="padding:8px 18px; font-size:0.95rem;" onclick="event.stopPropagation(); Game.advanceDialogue()">Continuar [👌 / E]</button>
+        </div>
+        <div class="pinch-bar-track"><div id="dialogue-pinch-fill"></div></div>
+      </div>
+
+      <div id="hud-bottom">
+        <div class="quick-key" onclick="Game.interact()"><span class="key-badge">👌/E</span> Interactuar</div>
+        <div class="quick-key" onclick="UI.toggleModal('spellbook')"><span class="key-badge">K</span> Hechizos</div>
+        <div class="quick-key" onclick="UI.toggleModal('inventory')"><span class="key-badge">I</span> Inventario</div>
+        <div class="quick-key" onclick="UI.toggleModal('quests')"><span class="key-badge">J</span> Misiones</div>
+        <div class="quick-key" onclick="Game.usePotion()"><span class="key-badge">Q</span> Poción (<span id="hud-potions">3</span>)</div>
+      </div>
+    </div>
+
+    <div id="screen-menu" class="overlay-screen active">
+      <div class="title-logo">ARCANE FINGERS</div>
+      <div class="subtitle-logo">MAESTRO DE MAGIA</div>
+      <div class="menu-card" style="max-width:460px; text-align:center;">
+        <p style="color:#cbd5e1; font-size:0.98rem; line-height:1.55; margin-bottom:20px;">
+          Apunta con <strong>1 dedo índice</strong> para caminar, haz <strong>pinza tipo OK (👌 pulgar+índice tocándose y resto de dedos abiertos)</strong> para interactuar y pasar diálogos, y cierra el <strong>puño (✊)</strong> para lanzar Ignis.
+        </p>
+        <div class="menu-buttons">
+          <button class="btn-arcane btn-primary" onclick="Game.startNewGame()">NUEVA AVENTURA (5 ISLAS)</button>
+          <button id="btn-continue" class="btn-arcane" onclick="Game.continueGame()" disabled>CONTINUAR PARTIDA</button>
+          <button class="btn-arcane" onclick="UI.openCalibration(false)">CALIBRAR CÁMARA Y GESTOS</button>
+          <button class="btn-arcane" onclick="UI.showScreen('screen-settings')">CONFIGURACIÓN</button>
+          <button class="btn-arcane" onclick="UI.showScreen('screen-credits')">CRÉDITOS DEL PROYECTO</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="screen-calibration" class="overlay-screen">
+      <div class="menu-card" style="max-width:940px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
+          <h2 style="font-family:'Cinzel',serif; color:#fde047; font-size:1.55rem;">CALIBRACIÓN DE RECONOCIMIENTO DE MANOS</h2>
+          <button class="btn-arcane" style="padding:8px 16px;" onclick="UI.closeCalibration()">VOLVER</button>
+        </div>
+        <div class="calib-layout">
+          <div>
+            <canvas id="calibCanvas" width="640" height="480"></canvas>
+            <div style="display:flex; gap:10px; margin-top:12px; flex-wrap:wrap;">
+              <button class="btn-arcane btn-primary" style="flex:1;" onclick="HandTracker.startCamera()">ACTIVAR CÁMARA</button>
+              <button class="btn-arcane" style="flex:1;" onclick="HandTracker.toggleNoCamFallback()">MODO PRÁCTICA SIN CÁMARA</button>
+            </div>
+            <p id="calib-status-msg" style="margin-top:10px; font-weight:700; color:#7dd3fc; font-size:0.95rem;">
+              Estado: Esperando activación de cámara web...
+            </p>
+          </div>
+          <div>
+            <div style="background:rgba(30,41,59,0.9); border:1.5px solid #38bdf8; border-radius:12px; padding:14px; margin-bottom:14px;">
+              <div style="font-size:0.85rem; color:#94a3b8; font-weight:700;">GESTO DETECTADO ACTUALMENTE:</div>
+              <div id="calib-detected-name" style="font-size:1.35rem; font-weight:900; color:#fde047; margin:4px 0;">NINGUNO</div>
+              <div id="calib-hands-info" style="font-size:0.92rem; color:#e2e8f0; font-weight:600;">Manos visibles: 0 | Izq: - | Der: -</div>
+            </div>
+            <div class="slider-group">
+              <label><span>Sensibilidad de Detección</span><span id="sens-val-label">Media (1.00)</span></label>
+              <input type="range" id="sens-slider" min="0.75" max="1.35" step="0.05" value="1.0" oninput="HandTracker.setSensitivity(this.value)">
+            </div>
+            <div style="font-weight:800; color:#fde047; margin-bottom:8px; font-size:0.95rem;">GUÍA DE GESTOS (SIN CONFUSIONES):</div>
+            <ul style="list-style:none; font-size:0.89rem; line-height:1.65; color:#e2e8f0; background:rgba(15,23,42,0.75); padding:12px; border-radius:10px; border:1px solid #334155;">
+              <li>👆 <strong>CAMINAR:</strong> Solo el dedo índice estirado (los demás cerrados).</li>
+              <li>👌 <strong>PINZA (INTERACTUAR):</strong> Junta pulgar + índice manteniendo medio, anular y meñique estirados.</li>
+              <li>✊ <strong>IGNIS:</strong> Puño completamente cerrado + mueve la mano.</li>
+              <li>✌️ <strong>GLACIUS:</strong> 2 dedos (índice y medio) + mueve la mano.</li>
+              <li>🤟 <strong>FULMINIS:</strong> 3 dedos (índice, medio, anular) + mueve la mano.</li>
+              <li>🖐️ <strong>ARCANUM:</strong> Palma abierta (5 dedos) + mueve la mano.</li>
+              <li>🛡️ <strong>ESCUDO:</strong> Ambas palmas abiertas juntas al centro.</li>
+              <li>☄️ <strong>METEORO:</strong> 1 puño cerrado + 1 palma abierta + movimiento.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="screen-settings" class="overlay-screen">
+      <div class="menu-card" style="max-width:520px;">
+        <h2 style="font-family:'Cinzel',serif; color:#fde047; font-size:1.7rem; text-align:center; margin-bottom:18px;">CONFIGURACIÓN</h2>
+        <div class="slider-group">
+          <label><span>Volumen de Música</span><span id="music-vol-label">50%</span></label>
+          <input type="range" id="music-vol-slider" min="0" max="1" step="0.05" value="0.5" oninput="AudioSys.setMusicVolume(this.value)">
+        </div>
+        <div class="slider-group">
+          <label><span>Volumen de Efectos (SFX)</span><span id="sfx-vol-label">70%</span></label>
+          <input type="range" id="sfx-vol-slider" min="0" max="1" step="0.05" value="0.7" oninput="AudioSys.setSfxVolume(this.value)">
+        </div>
+        <div style="display:flex; flex-direction:column; gap:12px; margin-top:20px;">
+          <button class="btn-arcane" onclick="UI.toggleFullscreen()">PANTALLA COMPLETA</button>
+          <button class="btn-arcane" onclick="HandTracker.toggleNoCamFallback()">ALTERNAR MODO RESPALDO TECLADO (1-0)</button>
+          <button class="btn-arcane btn-danger" onclick="Game.resetProgress()">BORRAR PROGRESO GUARDADO</button>
+          <button class="btn-arcane btn-primary" onclick="UI.closeSubScreen()">VOLVER</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="screen-credits" class="overlay-screen">
+      <div class="menu-card" style="max-width:560px; text-align:center;">
+        <h2 style="font-family:'Cinzel',serif; color:#fde047; font-size:1.8rem; margin-bottom:16px;">CRÉDITOS DEL PROYECTO</h2>
+        <div style="background:rgba(30,41,59,0.85); border:2px solid #38bdf8; border-radius:14px; padding:22px; margin-bottom:22px; text-align:left; line-height:1.9; font-size:1.08rem;">
+          <div><strong style="color:#fde047;">Proyecto:</strong> ARCANE FINGERS: MAESTRO DE MAGIA</div>
+          <div><strong style="color:#fde047;">Nombre:</strong> Matias Alfredo Morales Aldas</div>
+          <div><strong style="color:#fde047;">Curso:</strong> 2.º Bachillerato Técnico</div>
+          <div><strong style="color:#fde047;">Especialidad:</strong> Mecatrónica</div>
+        </div>
+        <p style="color:#cbd5e1; font-size:0.95rem; margin-bottom:20px;">
+          Desarrollado con HTML5 Canvas 2D, Web Audio API procedural y visión artificial en tiempo real mediante TensorFlow.js Hand Pose Detection.
+        </p>
+        <button class="btn-arcane btn-primary" onclick="UI.showScreen('screen-menu')">VOLVER AL MENÚ PRINCIPAL</button>
+      </div>
+    </div>
+
+    <div id="screen-pause" class="overlay-screen">
+      <div class="menu-card" style="max-width:420px; text-align:center;">
+        <h2 style="font-family:'Cinzel',serif; color:#fde047; font-size:1.8rem; margin-bottom:18px;">JUEGO EN PAUSA</h2>
+        <div class="menu-buttons">
+          <button class="btn-arcane btn-primary" onclick="Game.togglePause()">REANUDAR AVENTURA</button>
+          <button class="btn-arcane" onclick="UI.openCalibration(true)">CALIBRAR MANOS</button>
+          <button class="btn-arcane" onclick="UI.showScreen('screen-settings')">CONFIGURACIÓN</button>
+          <button class="btn-arcane" onclick="Game.saveGame(true)">GUARDAR PARTIDA</button>
+          <button class="btn-arcane btn-danger" onclick="Game.returnToMenu()">VOLVER AL MENÚ PRINCIPAL</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="screen-modal" class="overlay-screen">
+      <div class="menu-card" style="max-width:780px;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h2 id="modal-title" style="font-family:'Cinzel',serif; color:#fde047; font-size:1.6rem;">LIBRO DE HECHIZOS</h2>
+          <button class="btn-arcane" style="padding:8px 16px;" onclick="UI.closeModal()">CERRAR [ESC]</button>
+        </div>
+        <div id="modal-body" class="modal-grid"></div>
+      </div>
+    </div>
+
+    <div id="screen-gameover" class="overlay-screen">
+      <div class="menu-card" style="max-width:520px; text-align:center;">
+        <h2 id="gameover-title" style="font-family:'Cinzel',serif; color:#fde047; font-size:2rem; margin-bottom:12px;">¡ISLA COMPLETADA!</h2>
+        <p id="gameover-desc" style="font-size:1.05rem; line-height:1.6; color:#e2e8f0; margin-bottom:22px;"></p>
+        <div class="menu-buttons">
+          <button id="btn-next-stage" class="btn-arcane btn-primary" onclick="Game.advanceToNextStage()" style="display:none;">VIAJAR A LA SIGUIENTE ISLA ➔</button>
+          <button id="btn-retry-stage" class="btn-arcane btn-primary" onclick="Game.respawnOrRestart()">REINTENTAR ISLA ACTUAL</button>
+          <button class="btn-arcane" onclick="Game.returnToMenu()">MENÚ PRINCIPAL</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* ============================================================================
+   ARCANE FINGERS: MAESTRO DE MAGIA
+   ============================================================================ */
+
+/* -------------------- 1. CATÁLOGO DE LOS 11 HECHIZOS -------------------- */
+const SPELLS = {
+  IGNIS: { id:'IGNIS', name:'IGNIS', element:'Fuego', hands:1, mana:8, damage:36, color:'#f97316', secondaryColor:'#fef08a', gestureDesc:'Puño cerrado (✊) + MUEVE la mano', diagramType:'fist1', unlockedByDefault:true, keyFallback:'1' },
+  GLACIUS: { id:'GLACIUS', name:'GLACIUS', element:'Hielo', hands:1, mana:10, damage:38, color:'#38bdf8', secondaryColor:'#e0f2fe', gestureDesc:'Índice y medio (✌️) + MUEVE la mano', diagramType:'index2', unlockedByDefault:true, keyFallback:'2' },
+  FULMINIS: { id:'FULMINIS', name:'FULMINIS', element:'Electricidad', hands:1, mana:12, damage:42, color:'#eab308', secondaryColor:'#fef9c3', gestureDesc:'3 dedos (índice, medio, anular) + MUEVE', diagramType:'index3', unlockedByDefault:true, keyFallback:'3' },
+  ARCANUM: { id:'ARCANUM', name:'ARCANUM', element:'Energía Arcana', hands:1, mana:14, damage:45, color:'#a855f7', secondaryColor:'#f3e8ff', gestureDesc:'Palma abierta (🖐️) + MUEVE la mano', diagramType:'open1', unlockedByDefault:true, keyFallback:'4' },
+  ESCUDO_ARCANO: { id:'ESCUDO_ARCANO', name:'ESCUDO ARCANO', element:'Protección', hands:2, mana:14, damage:0, color:'#22d3ee', secondaryColor:'#cffafe', gestureDesc:'Ambas palmas abiertas juntas al centro', diagramType:'palms_together', unlockedByDefault:true, keyFallback:'5' },
+  NOVA_ARCANA: { id:'NOVA_ARCANA', name:'NOVA ARCANA', element:'Onda Cósmica', hands:2, mana:20, damage:68, color:'#ec4899', secondaryColor:'#fce7f3', gestureDesc:'Ambas palmas abiertas separadas + movimiento', diagramType:'open2', unlockedByDefault:false, keyFallback:'6' },
+  METEORO: { id:'METEORO', name:'METEORO', element:'Cataclismo', hands:2, mana:24, damage:88, color:'#ef4444', secondaryColor:'#fde047', gestureDesc:'1 Puño + 1 Palma abierta + movimiento', diagramType:'fist_open', unlockedByDefault:false, keyFallback:'7' },
+  PRISMA_HELADO: { id:'PRISMA_HELADO', name:'PRISMA HELADO', element:'Cristal Glacial', hands:2, mana:18, damage:64, color:'#06b6d4', secondaryColor:'#ffffff', gestureDesc:'2 dedos en AMBAS manos + movimiento', diagramType:'peace2', unlockedByDefault:false, keyFallback:'8' },
+  TORMENTA: { id:'TORMENTA', name:'TORMENTA', element:'Tempestad', hands:2, mana:25, damage:82, color:'#facc15', secondaryColor:'#38bdf8', gestureDesc:'Palmas abiertas separándose rápido', diagramType:'storm_spread', unlockedByDefault:false, keyFallback:'9' },
+  PULSO_SISMICO: { id:'PULSO_SISMICO', name:'PULSO SÍSMICO', element:'Tierra', hands:2, mana:22, damage:70, color:'#d97706', secondaryColor:'#fef3c7', gestureDesc:'2 puños separándose rápido', diagramType:'fists_spread', unlockedByDefault:false, keyFallback:'0' },
+  LANZA_UMBRIA: { id:'LANZA_UMBRIA', name:'LANZA UMBRÍA', element:'Sombra', hands:2, mana:24, damage:85, color:'#8b5cf6', secondaryColor:'#ede9fe', gestureDesc:'3 dedos en AMBAS manos + movimiento', diagramType:'three_both', unlockedByDefault:false, keyFallback:'-' }
+};
+
+/* -------------------- 2. AUDIO PROCEDURAL -------------------- */
+const AudioSys = {
+  ctx: null, musicVol: 0.5, sfxVol: 0.7, currentTrack: 'menu', musicInterval: null, stepIndex: 0,
+  init() {
+    if (!this.ctx) { const AC = window.AudioContext || window.webkitAudioContext; this.ctx = new AC(); }
+    if (this.ctx.state === 'suspended') this.ctx.resume().catch(()=>{});
+    if (!this.musicInterval) this.startMusicLoop();
+  },
+  setMusicVolume(v) { this.musicVol = parseFloat(v); document.getElementById('music-vol-label').textContent = Math.round(this.musicVol*100)+'%'; },
+  setSfxVolume(v) { this.sfxVol = parseFloat(v); document.getElementById('sfx-vol-label').textContent = Math.round(this.sfxVol*100)+'%'; },
+  setMusicTrack(t) { if (this.currentTrack === t) return; this.currentTrack = t; this.stepIndex = 0; },
+  playTone(freq, dur, type='sine', vol=0.2, slideTo=null) {
+    if (!this.ctx || vol <= 0.001) return;
+    try {
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type; osc.frequency.setValueAtTime(freq, now);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), now+dur);
+      gain.gain.setValueAtTime(vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now+dur);
+      osc.connect(gain); gain.connect(this.ctx.destination);
+      osc.start(now); osc.stop(now+dur);
+    } catch(e){}
+  },
+  startMusicLoop() {
+    const scales = {
+      menu:[220,261.63,329.63,392.0,440,392.0,329.63,293.66],
+      stage1:[261.63,293.66,329.63,392.0,440,392.0,329.63,293.66],
+      stage2:[246.94,293.66,369.99,440.0,493.88,440.0,369.99,329.63],
+      stage3:[220.0,261.63,329.63,493.88,523.25,493.88,329.63,246.94],
+      stage4:[196.0,233.08,293.66,349.23,392.0,349.23,293.66,220.0],
+      stage5:[164.81,196.0,246.94,293.66,329.63,293.66,246.94,185.0],
+      combat:[146.83,174.61,220.0,233.08,220.0,174.61,164.81,146.83],
+      boss:[110.0,130.81,155.56,164.81,155.56,130.81,116.54,98.0]
+    };
+    this.musicInterval = setInterval(() => {
+      if (!this.ctx || this.ctx.state !== 'running' || this.musicVol <= 0.01) return;
+      const notes = scales[this.currentTrack] || scales.stage1;
+      const freq = notes[this.stepIndex % notes.length];
+      this.playTone(freq, 0.45, 'triangle', this.musicVol * 0.12);
+      this.stepIndex++;
+    }, 460);
+  },
+  playHover() { this.init(); this.playTone(520, 0.06, 'sine', this.sfxVol*0.12); },
+  playClick() { this.init(); this.playTone(660, 0.1, 'triangle', this.sfxVol*0.22, 880); },
+  playPinch() { this.init(); this.playTone(780, 0.09, 'sine', this.sfxVol*0.24, 1170); },
+  playLevelUp() { this.init(); [440,554.37,659.25,880].forEach((f,i) => setTimeout(() => this.playTone(f, 0.22, 'triangle', this.sfxVol*0.25), i*85)); },
+  playHit(isCrit=false) { this.init(); this.playTone(isCrit?220:150, 0.18, 'sawtooth', this.sfxVol*0.28, 45); },
+  playSpellSound(id) {
+    this.init(); const v = this.sfxVol*0.28;
+    if (id === 'IGNIS' || id === 'METEORO') this.playTone(320, 0.35, 'sawtooth', v, 90);
+    else if (id === 'GLACIUS' || id === 'PRISMA_HELADO') this.playTone(980, 0.28, 'sine', v, 520);
+    else if (id === 'FULMINIS' || id === 'TORMENTA') this.playTone(740, 0.25, 'square', v*0.8, 180);
+    else if (id === 'ESCUDO_ARCANO') this.playTone(392, 0.4, 'sine', v, 587);
+    else this.playTone(440, 0.32, 'triangle', v, 660);
+  }
+};
+
+/* -------------------- 3. HAND TRACKER (PRECISIÓN ALTA SIN CONFUSIONES) -------------------- */
+const HandTracker = {
+  detector: null,
+  video: document.getElementById('webcamVideo'),
+  isCameraActive: false,
+  isModelLoading: false,
+  noCamFallback: false,
+  sensitivity: 1.0,
+  handsData: [], leftHand: null, rightHand: null,
+  leftGraceFrames: 0, rightGraceFrames: 0, maxGraceFrames: 6,
+  gestureHistory: [], stableGesture: 'NINGUNO',
+  prevLeftX: null, prevRightX: null, spreadVelocity: 0,
+  fallbackGesture: 'NINGUNO', fallbackTimer: null,
+
+  // Historial de movimiento por mano
+  motionHistory: [],
+  currentMotionEnergy: 0,
+  lastCastTime: 0,
+  castCooldownMs: 480,
+  spellLockUntil: 0, // Bloquea hechizos brevemente al usar pinza para que no se disparen al soltar
+  lastMovementVector: { x: 0, y: 0 },
+
+  // Estado estable de pinza con histéresis
+  pinchHistory: [],
+  stablePinch: false,
+  pinchActive: false,
+  prevPinchActive: false,
+  pinchHoldTime: 0,
+  pinchCooldown: 0,
+
+  setSensitivity(val) {
+    this.sensitivity = parseFloat(val);
+    let label = 'Media';
+    if (this.sensitivity < 0.9) label = 'Baja (Estricta)';
+    else if (this.sensitivity > 1.1) label = 'Alta (Flexible)';
+    document.getElementById('sens-val-label').textContent = `${label} (${this.sensitivity.toFixed(2)})`;
+  },
+
+  toggleNoCamFallback() {
+    this.noCamFallback = !this.noCamFallback;
+    const msg = this.noCamFallback ? 'Modo Práctica sin cámara ACTIVADO (teclas 1 a 0)' : 'Modo Cámara Real ACTIVADO';
+    UI.toast(msg);
+    document.getElementById('calib-status-msg').textContent = 'Estado: ' + msg;
+    document.getElementById('detected-gesture-badge').textContent = this.noCamFallback ? 'Teclado (1-0)' : 'Esperando manos...';
+  },
+
+  triggerFallbackKey(spellId) {
+    if (!this.noCamFallback && this.isCameraActive) return;
+    this.fallbackGesture = spellId;
+    clearTimeout(this.fallbackTimer);
+    this.fallbackTimer = setTimeout(() => { this.fallbackGesture = 'NINGUNO'; }, 1300);
+  },
+
+  async createHandDetector(statusEl) {
+    const model = handPoseDetection.SupportedModels.MediaPipeHands;
+    try {
+      if (typeof window.Hands !== 'undefined') {
+        statusEl.textContent = 'Estado: Inicializando MediaPipe Hands...';
+        const det = await Promise.race([
+          handPoseDetection.createDetector(model, {
+            runtime: 'mediapipe',
+            solutionPath: 'https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240',
+            modelType: 'full', maxHands: 2
+          }),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('Timeout')), 7000))
+        ]);
+        return det;
+      }
+    } catch (e) { console.warn('MediaPipe falló, usando TFJS', e); }
+    statusEl.textContent = 'Estado: Cargando modelo TensorFlow.js...';
+    await tf.ready();
+    try {
+      return await handPoseDetection.createDetector(model, { runtime:'tfjs', modelType:'full', maxHands:2 });
+    } catch (e) {
+      return await handPoseDetection.createDetector(model, { runtime:'tfjs', modelType:'lite', maxHands:2 });
+    }
+  },
+
+  async startCamera() {
+    AudioSys.playClick();
+    if (this.isCameraActive) { UI.toast('La cámara ya está activa.'); return; }
+    const statusEl = document.getElementById('calib-status-msg');
+    statusEl.textContent = 'Estado: Solicitando permiso de cámara...';
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { width:{ideal:640}, height:{ideal:480}, facingMode:'user' }, audio:false
+      });
+      this.video.srcObject = stream;
+      await new Promise(res => {
+        if (this.video.readyState >= 2 && this.video.videoWidth > 0) return res();
+        this.video.onloadedmetadata = () => res();
+      });
+      await this.video.play();
+      if (!this.detector && !this.isModelLoading) {
+        this.isModelLoading = true;
+        this.detector = await this.createHandDetector(statusEl);
+        this.isModelLoading = false;
+      }
+      this.isCameraActive = true;
+      this.noCamFallback = false;
+      statusEl.textContent = 'Estado: ¡Cámara activa! Prueba cada gesto en el visor.';
+      UI.toast('Cámara activa — detección mejorada lista');
+      this.detectLoop();
+    } catch (err) {
+      console.error(err);
+      this.isCameraActive = false;
+      this.isModelLoading = false;
+      statusEl.textContent = 'Error al acceder a la cámara. Usa "Modo Práctica sin Cámara".';
+      UI.toast('Cámara no disponible. Activa Modo Práctica en Calibración.');
+    }
+  },
+
+  async detectLoop() {
+    if (!this.isCameraActive) return;
+    if (this.detector && this.video.readyState >= 2 && this.video.videoWidth > 0) {
+      try {
+        const rawHands = await this.detector.estimateHands(this.video, { flipHorizontal:false, staticImageMode:false });
+        this.processHands(rawHands);
+        this.updateMotionTracking();
+      } catch(e){}
+    }
+    requestAnimationFrame(() => this.detectLoop());
+  },
+
+  dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); },
+
+  // Ángulo en grados entre tres puntos (A-B-C, vértice en B)
+  jointAngle(a, b, c) {
+    const v1x = a.x - b.x, v1y = a.y - b.y;
+    const v2x = c.x - b.x, v2y = c.y - b.y;
+    const m1 = Math.hypot(v1x, v1y) || 1;
+    const m2 = Math.hypot(v2x, v2y) || 1;
+    const cos = Math.max(-1, Math.min(1, (v1x*v2x + v1y*v2y) / (m1 * m2)));
+    return Math.acos(cos) * (180 / Math.PI);
+  },
+
+  analyzeSingleHand(hand, prevSideState) {
+    const kp = hand.keypoints;
+    const wrist = kp[0];
+    const palmSize = this.dist(wrist, kp[9]) || 1;
+    const tol = this.sensitivity;
+
+    // 1) Evaluación robusta por dedo: combina distancia a muñeca + ángulo de articulación PIP
+    const fingerOpen = (mcp, pip, dip, tip) => {
+      const dTip = this.dist(kp[tip], wrist);
+      const dPip = this.dist(kp[pip], wrist);
+      const angPip = this.jointAngle(kp[mcp], kp[pip], kp[dip]);
+      return (dTip > dPip * (1.12 / tol)) && (angPip > 132 / tol);
+    };
+
+    const fingerCurled = (mcp, pip, dip, tip) => {
+      const dTip = this.dist(kp[tip], wrist);
+      const dPip = this.dist(kp[pip], wrist);
+      const angPip = this.jointAngle(kp[mcp], kp[pip], kp[dip]);
+      return (dTip < dPip * (1.06 * tol)) || (angPip < 118 * tol);
+    };
+
+    const indexOpen  = fingerOpen(5, 6, 7, 8);
+    const middleOpen = fingerOpen(9, 10, 11, 12);
+    const ringOpen   = fingerOpen(13, 14, 15, 16);
+    const pinkyOpen  = fingerOpen(17, 18, 19, 20);
+
+    const indexCurled  = fingerCurled(5, 6, 7, 8);
+    const middleCurled = fingerCurled(9, 10, 11, 12);
+    const ringCurled   = fingerCurled(13, 14, 15, 16);
+    const pinkyCurled  = fingerCurled(17, 18, 19, 20);
+
+    // Pulgar: distancia de punta del pulgar (4) a la base del meñique (17) y al nudillo índice (5)
+    const thumbSpread = this.dist(kp[4], kp[17]) / palmSize;
+    const thumbToIndexMcp = this.dist(kp[4], kp[5]) / palmSize;
+    const thumbOpen = thumbSpread > (0.95 / tol) && thumbToIndexMcp > (0.48 / tol);
+
+    // 2) PINZA TIPO OK (👌) CON HISTÉRESIS Y EXCLUSIÓN DE PUÑO:
+    // - Puntas de pulgar (4) e índice (8) se tocan (< 0.34 entrar, < 0.42 mantener)
+    // - AL MENOS 2 de los otros tres dedos (medio, anular, meñique) deben estar ABIERTOS
+    //   Esto evita al 100% que cerrar el puño se detecte como pinza.
+    const pinchDistNorm = this.dist(kp[4], kp[8]) / palmSize;
+    const otherOpenCount = [middleOpen, ringOpen, pinkyOpen].filter(Boolean).length;
+    const wasPinching = prevSideState ? prevSideState.isPinch : false;
+    const pinchThreshold = (wasPinching ? 0.42 : 0.34) * tol;
+    const isPinch = (pinchDistNorm < pinchThreshold) && (otherOpenCount >= 2);
+
+    // 3) PUÑO CERRADO (✊):
+    // - Nunca es pinza
+    // - Los 4 dedos principales están doblados (curled) y ninguno abierto
+    // - El pulgar está recogido cerca de los dedos doblados (no extendido hacia afuera)
+    const allFourCurled = indexCurled && middleCurled && ringCurled && pinkyCurled;
+    const noneOpen = !indexOpen && !middleOpen && !ringOpen && !pinkyOpen;
+    const thumbTucked = thumbSpread < (1.02 * tol);
+    const isFist = !isPinch && allFourCurled && noneOpen && thumbTucked;
+
+    // 4) PALMA ABIERTA (🖐️):
+    // - Todos los 4 dedos principales abiertos + pulgar separado, y sin tocar pulgar-índice
+    const isOpen = !isPinch && indexOpen && middleOpen && ringOpen && pinkyOpen && thumbOpen && pinchDistNorm > 0.44;
+
+    // 5) CAMINAR (👆 SOLO ÍNDICE):
+    // - Índice claramente estirado, medio/anular/meñique doblados, y pulgar recogido (sin pinza)
+    const isOnlyIndex = !isPinch && indexOpen && middleCurled && ringCurled && pinkyCurled && pinchDistNorm > 0.42;
+
+    // 6) 2 DEDOS (✌️) y 3 DEDOS (🤟):
+    const isPeace = !isPinch && indexOpen && middleOpen && ringCurled && pinkyCurled;
+    const isThree = !isPinch && indexOpen && middleOpen && ringOpen && pinkyCurled;
+
+    let poseLabel = 'Neutral';
+    if (isPinch) poseLabel = 'Pinza 👌';
+    else if (isOnlyIndex) poseLabel = 'Caminar 👆';
+    else if (isFist) poseLabel = 'Puño ✊';
+    else if (isOpen) poseLabel = 'Palma Abierta 🖐️';
+    else if (isPeace) poseLabel = '2 Dedos ✌️';
+    else if (isThree) poseLabel = '3 Dedos 🤟';
+
+    const vw = this.video.videoWidth || 640;
+    return {
+      score: hand.score ?? 1,
+      rawHandedness: hand.handedness || 'Unknown',
+      side: 'Left',
+      keypoints: kp, wrist, center: kp[9],
+      mirroredCenterX: vw - kp[9].x,
+      mirroredWristX: vw - wrist.x,
+      palmSize,
+      fingers: { thumb: thumbOpen, index: indexOpen, middle: middleOpen, ring: ringOpen, pinky: pinkyOpen },
+      poseLabel,
+      isPinch, pinchDistNorm,
+      isFist, isOpen, isOnlyIndex, isPeace, isThree
+    };
+  },
+
+  processHands(rawHands) {
+    const vw = this.video.videoWidth || 640;
+    const validRaw = (rawHands || []).filter(h => (h.score === undefined || h.score > 0.45) && h.keypoints && h.keypoints.length >= 21);
+
+    // Deduplicar detecciones superpuestas de la misma mano
+    const uniqueRaw = [];
+    for (const cand of validRaw) {
+      if (!uniqueRaw.some(u => this.dist(u.keypoints[0], cand.keypoints[0]) < 28)) {
+        uniqueRaw.push(cand);
+      }
+      if (uniqueRaw.length === 2) break;
+    }
+
+    // Asignar izquierda/derecha según posición horizontal en pantalla espejo
+    const sorted = uniqueRaw.map(h => ({ raw: h, mirroredWristX: vw - h.keypoints[0].x }));
+    sorted.sort((a, b) => a.mirroredWristX - b.mirroredWristX);
+
+    let currLeft = null, currRight = null;
+    if (sorted.length === 2) {
+      currLeft = this.analyzeSingleHand(sorted[0].raw, this.leftHand);
+      currLeft.side = 'Left';
+      currRight = this.analyzeSingleHand(sorted[1].raw, this.rightHand);
+      currRight.side = 'Right';
+    } else if (sorted.length === 1) {
+      const item = sorted[0];
+      if (item.mirroredWristX > vw * 0.5) {
+        currRight = this.analyzeSingleHand(item.raw, this.rightHand);
+        currRight.side = 'Right';
+      } else {
+        currLeft = this.analyzeSingleHand(item.raw, this.leftHand);
+        currLeft.side = 'Left';
+      }
+    }
+
+    if (currLeft) { this.leftHand = currLeft; this.leftGraceFrames = this.maxGraceFrames; }
+    else if (this.leftGraceFrames > 0) { this.leftGraceFrames--; if (this.leftGraceFrames === 0) this.leftHand = null; }
+
+    if (currRight) { this.rightHand = currRight; this.rightGraceFrames = this.maxGraceFrames; }
+    else if (this.rightGraceFrames > 0) { this.rightGraceFrames--; if (this.rightGraceFrames === 0) this.rightHand = null; }
+
+    const active = [];
+    if (this.leftHand) active.push(this.leftHand);
+    if (this.rightHand) active.push(this.rightHand);
+    this.handsData = active;
+
+    // Estabilización dedicada de PINZA (independiente de hechizos)
+    const rawPinch = Boolean((this.rightHand && this.rightHand.isPinch) || (this.leftHand && this.leftHand.isPinch));
+    this.pinchHistory.push(rawPinch);
+    if (this.pinchHistory.length > 5) this.pinchHistory.shift();
+    const pinchVotes = this.pinchHistory.filter(Boolean).length;
+    this.stablePinch = this.stablePinch ? (pinchVotes >= 2) : (pinchVotes >= 3);
+
+    // Clasificación de hechizos (totalmente aislada de pinza y caminar)
+    let detected = 'NINGUNO';
+    if (this.stablePinch) {
+      // Mientras se hace pinza, ningún hechizo puede activarse
+      detected = 'NINGUNO';
+    } else if (this.leftHand && this.rightHand) {
+      const hL = this.leftHand, hR = this.rightHand;
+      const normDistX = Math.abs(hR.mirroredCenterX - hL.mirroredCenterX) / vw;
+      const normDist2D = Math.hypot((hR.mirroredCenterX - hL.mirroredCenterX)/vw, (hR.center.y - hL.center.y)/(this.video.videoHeight||480));
+      const avgPalm = (hL.palmSize + hR.palmSize) * 0.5;
+      if (this.prevLeftX !== null && this.prevRightX !== null) {
+        const prevSpan = Math.abs(this.prevRightX - this.prevLeftX);
+        const currSpan = Math.abs(hR.mirroredCenterX - hL.mirroredCenterX);
+        this.spreadVelocity = (currSpan - prevSpan) / avgPalm;
+      }
+      this.prevLeftX = hL.mirroredCenterX;
+      this.prevRightX = hR.mirroredCenterX;
+
+      if (hL.isOpen && hR.isOpen && normDist2D < 0.28) detected = 'ESCUDO_ARCANO';
+      else if (hL.isOpen && hR.isOpen && this.spreadVelocity > 0.13) detected = 'TORMENTA';
+      else if (hL.isFist && hR.isFist && this.spreadVelocity > 0.12) detected = 'PULSO_SISMICO';
+      else if ((hL.isFist && hR.isOpen) || (hL.isOpen && hR.isFist)) detected = 'METEORO';
+      else if (hL.isPeace && hR.isPeace) detected = 'PRISMA_HELADO';
+      else if (hL.isThree && hR.isThree) detected = 'LANZA_UMBRIA';
+      else if (hL.isOpen && hR.isOpen && normDistX >= 0.28) detected = 'NOVA_ARCANA';
+    } else if (active.length === 1) {
+      this.prevLeftX = null; this.prevRightX = null; this.spreadVelocity = 0;
+      const h = active[0];
+      if (h.isOnlyIndex || h.isPinch) detected = 'NINGUNO';
+      else if (h.isFist) detected = 'IGNIS';
+      else if (h.isPeace) detected = 'GLACIUS';
+      else if (h.isThree) detected = 'FULMINIS';
+      else if (h.isOpen) detected = 'ARCANUM';
+    } else {
+      this.prevLeftX = null; this.prevRightX = null; this.spreadVelocity = 0;
+    }
+
+    this.gestureHistory.push(detected);
+    if (this.gestureHistory.length > 6) this.gestureHistory.shift();
+    const counts = {};
+    let best = 'NINGUNO', bestCount = 0;
+    for (const g of this.gestureHistory) {
+      counts[g] = (counts[g]||0) + 1;
+      if (counts[g] > bestCount) { bestCount = counts[g]; best = g; }
+    }
+    if (bestCount >= 4) this.stableGesture = best;
+  },
+
+  /* === VECTOR DE MOVIMIENTO POR DEDO ÍNDICE (EXCLUSIVO CAMINAR) === */
+  getMovementVector() {
+    if (!this.isCameraActive && !this.noCamFallback) return { x:0, y:0 };
+    if (this.stablePinch) { this.lastMovementVector = { x:0, y:0 }; return this.lastMovementVector; }
+    let hand = null;
+    if (this.rightHand && this.rightHand.isOnlyIndex) hand = this.rightHand;
+    else if (this.leftHand && this.leftHand.isOnlyIndex) hand = this.leftHand;
+    if (!hand) { this.lastMovementVector = { x:0, y:0 }; return this.lastMovementVector; }
+    const kp = hand.keypoints;
+    const mcp = kp[5], tip = kp[8];
+    let dx = mcp.x - tip.x;
+    let dy = tip.y - mcp.y;
+    const len = Math.hypot(dx, dy);
+    if (len < 12) { this.lastMovementVector = { x:0, y:0 }; return this.lastMovementVector; }
+    dx /= len; dy /= len;
+    const dz = 0.28;
+    const vx = Math.abs(dx) > dz ? dx : 0;
+    const vy = Math.abs(dy) > dz ? dy : 0;
+    this.lastMovementVector = { x: vx, y: vy };
+    return this.lastMovementVector;
+  },
+
+  updateMotionTracking() {
+    const hand = this.rightHand || this.leftHand;
+    if (!hand) { this.currentMotionEnergy = 0; this.motionHistory = []; return; }
+    this.motionHistory.push({ x: hand.center.x, y: hand.center.y, scale: hand.palmSize, t: performance.now() });
+    if (this.motionHistory.length > 8) this.motionHistory.shift();
+    if (this.motionHistory.length >= 3) {
+      const a = this.motionHistory[0], b = this.motionHistory[this.motionHistory.length-1];
+      const dt = (b.t - a.t) / 1000;
+      if (dt > 0.01) {
+        const vx = (b.x - a.x) / dt;
+        const vy = (b.y - a.y) / dt;
+        const dScale = (b.scale - a.scale) / (a.scale||1) / dt;
+        this.currentMotionEnergy = Math.hypot(vx, vy) / 560 + Math.abs(dScale) * 1.6;
+      }
+    }
+  },
+
+  detectThrust() {
+    if (this.motionHistory.length < 4) return false;
+    const a = this.motionHistory[0], b = this.motionHistory[this.motionHistory.length-1];
+    return (b.scale - a.scale) / (a.scale||1) > 0.065;
+  },
+
+  detectDynamicSpell() {
+    if (!this.isCameraActive && !this.noCamFallback) return null;
+    if (this.noCamFallback) {
+      const g = this.fallbackGesture;
+      if (g !== 'NINGUNO') { this.fallbackGesture = 'NINGUNO'; return g; }
+      return null;
+    }
+    // Si estamos haciendo pinza o recién soltamos la pinza, no lanzar ningún hechizo
+    if (this.stablePinch || Date.now() < this.spellLockUntil) return null;
+    if (Date.now() - this.lastCastTime < this.castCooldownMs) return null;
+
+    const pose = this.stableGesture;
+    if (pose === 'NINGUNO') return null;
+
+    if (pose === 'ESCUDO_ARCANO') {
+      this.lastCastTime = Date.now();
+      return pose;
+    }
+    if (pose === 'IGNIS') {
+      if (this.detectThrust() || this.currentMotionEnergy >= 0.14) {
+        this.lastCastTime = Date.now();
+        return pose;
+      }
+      return null;
+    }
+    if (this.currentMotionEnergy < 0.12) return null;
+    this.lastCastTime = Date.now();
+    return pose;
+  },
+
+  isPinching() {
+    if (!this.isCameraActive) return false;
+    return this.stablePinch;
+  },
+
+  updatePinchTrigger(dt) {
+    if (this.pinchCooldown > 0) this.pinchCooldown -= dt;
+    this.prevPinchActive = this.pinchActive;
+    this.pinchActive = this.stablePinch;
+
+    if (this.pinchActive) {
+      this.pinchHoldTime += dt;
+      // Mientras la pinza esté activa, mantenemos bloqueado el disparo de hechizos
+      this.spellLockUntil = Date.now() + 650;
+    } else {
+      this.pinchHoldTime = 0;
+    }
+
+    const edgeTrigger = this.pinchActive && !this.prevPinchActive && this.pinchCooldown <= 0;
+    const holdTrigger = this.pinchActive && this.pinchHoldTime >= 0.55 && this.pinchCooldown <= 0;
+
+    if (edgeTrigger || holdTrigger) {
+      this.pinchCooldown = 0.65;
+      this.pinchHoldTime = 0;
+      this.spellLockUntil = Date.now() + 750;
+      return true;
+    }
+    return false;
+  },
+
+  getCurrentGesture() {
+    if (this.noCamFallback && !this.isCameraActive) return this.fallbackGesture;
+    if (this.stablePinch) return 'PINZA 👌';
+    return this.stableGesture;
+  },
+
+  drawSkeleton(ctx, width, height) {
+    ctx.save();
+    ctx.clearRect(0, 0, width, height);
+    const vw = this.video.videoWidth || 640, vh = this.video.videoHeight || 480;
+    if (this.isCameraActive && this.video.readyState >= 2) {
+      ctx.save();
+      ctx.translate(width, 0); ctx.scale(-1, 1);
+      ctx.drawImage(this.video, 0, 0, width, height);
+      ctx.restore();
+      ctx.fillStyle = 'rgba(8, 12, 26, 0.30)';
+      ctx.fillRect(0, 0, width, height);
+    } else {
+      ctx.fillStyle = '#090d1c';
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = 'bold 13px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(this.noCamFallback ? 'MODO PRÁCTICA (TECLAS 1-0)' : 'CÁMARA INACTIVA', width/2, height/2);
+    }
+    const scaleX = width / vw, scaleY = height / vh;
+    const conn = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+    const handsToDraw = [
+      { hand: this.leftHand, color:'#38bdf8', label:'IZQ' },
+      { hand: this.rightHand, color:'#fbbf24', label:'DER' }
+    ];
+    for (const item of handsToDraw) {
+      const h = item.hand; if (!h) continue;
+      ctx.strokeStyle = h.isPinch ? '#34d399' : item.color;
+      ctx.lineWidth = width > 300 ? 3 : 2;
+      for (const [a,b] of conn) {
+        const p1 = h.keypoints[a], p2 = h.keypoints[b];
+        const x1 = (vw - p1.x)*scaleX, y1 = p1.y*scaleY;
+        const x2 = (vw - p2.x)*scaleX, y2 = p2.y*scaleY;
+        ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+      }
+      for (let i = 0; i < h.keypoints.length; i++) {
+        const p = h.keypoints[i];
+        const px = (vw - p.x)*scaleX, py = p.y*scaleY;
+        ctx.fillStyle = [4,8,12,16,20].includes(i) ? '#ffffff' : item.color;
+        ctx.beginPath(); ctx.arc(px, py, width > 300 ? 4 : 2.8, 0, Math.PI*2); ctx.fill();
+      }
+      if (h.isPinch) {
+        const tx = (vw - h.keypoints[4].x)*scaleX, ty = h.keypoints[4].y*scaleY;
+        const ix = (vw - h.keypoints[8].x)*scaleX, iy = h.keypoints[8].y*scaleY;
+        ctx.strokeStyle = '#34d399'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc((tx+ix)/2, (ty+iy)/2, width > 300 ? 18 : 11, 0, Math.PI*2); ctx.stroke();
+      }
+      const wx = (vw - h.wrist.x)*scaleX;
+      const wy = Math.max(16, h.wrist.y*scaleY - 10);
+      const tag = `${item.label}: ${h.poseLabel}`;
+      ctx.font = width > 300 ? '800 12px Inter, sans-serif' : '800 10px Inter, sans-serif';
+      const tw = ctx.measureText(tag).width + 10;
+      ctx.fillStyle = 'rgba(15,23,42,0.88)';
+      ctx.fillRect(wx - tw/2, wy-12, tw, 16);
+      ctx.fillStyle = h.isPinch ? '#34d399' : item.color;
+      ctx.textAlign = 'center';
+      ctx.fillText(tag, wx, wy);
+    }
+    ctx.restore();
+  }
+};
+
+/* -------------------- 4. SPRITES PIXEL ART -------------------- */
+const SpriteFactory = {
+  cache: {},
+  create(key, w, h, fn) {
+    if (this.cache[key]) return this.cache[key];
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    fn(ctx, w, h);
+    this.cache[key] = c;
+    return c;
+  },
+  initAll() {
+    this.create('mage_0', 16, 20, (ctx) => {
+      ctx.fillStyle = '#1d4ed8'; ctx.fillRect(6,0,4,2); ctx.fillRect(5,2,6,2); ctx.fillRect(4,4,8,2);
+      ctx.fillStyle = '#fbbf24'; ctx.fillRect(4,5,8,1);
+      ctx.fillStyle = '#1e3a8a'; ctx.fillRect(2,6,12,2);
+      ctx.fillStyle = '#fde68a'; ctx.fillRect(5,8,6,4);
+      ctx.fillStyle = '#38bdf8'; ctx.fillRect(6,9,1,1); ctx.fillRect(9,9,1,1);
+      ctx.fillStyle = '#2563eb'; ctx.fillRect(4,12,8,6);
+      ctx.fillStyle = '#fbbf24'; ctx.fillRect(7,12,2,6);
+      ctx.fillStyle = '#92400e'; ctx.fillRect(13,6,1,13);
+      ctx.fillStyle = '#38bdf8'; ctx.fillRect(12,4,3,3);
+      ctx.fillStyle = '#0f172a'; ctx.fillRect(5,18,2,2); ctx.fillRect(9,18,2,2);
+    });
+    this.create('npc_elder', 16, 20, (ctx) => {
+      ctx.fillStyle = '#f8fafc'; ctx.fillRect(4,3,8,4);
+      ctx.fillStyle = '#fed7aa'; ctx.fillRect(5,6,6,4);
+      ctx.fillStyle = '#e2e8f0'; ctx.fillRect(5,10,6,5);
+      ctx.fillStyle = '#7c3aed'; ctx.fillRect(3,10,10,8);
+      ctx.fillStyle = '#fbbf24'; ctx.fillRect(3,14,10,1);
+      ctx.fillStyle = '#1e293b'; ctx.fillRect(5,18,2,2); ctx.fillRect(9,18,2,2);
+    });
+    this.create('slime', 16, 14, (ctx) => {
+      ctx.fillStyle = '#06b6d4'; ctx.fillRect(4,3,8,2); ctx.fillRect(2,5,12,6); ctx.fillRect(1,8,14,4);
+      ctx.fillStyle = '#67e8f9'; ctx.fillRect(4,5,3,2);
+      ctx.fillStyle = '#0f172a'; ctx.fillRect(5,8,2,2); ctx.fillRect(9,8,2,2);
+    });
+    this.create('wolf', 18, 14, (ctx) => {
+      ctx.fillStyle = '#334155'; ctx.fillRect(2,5,11,6); ctx.fillRect(11,2,5,5); ctx.fillRect(12,0,1,2); ctx.fillRect(14,0,1,2);
+      ctx.fillStyle = '#ef4444'; ctx.fillRect(14,4,1,1);
+      ctx.fillStyle = '#1e293b'; ctx.fillRect(3,11,2,3); ctx.fillRect(10,11,2,3);
+    });
+    this.create('golem', 22, 24, (ctx) => {
+      ctx.fillStyle = '#1e1b4b'; ctx.fillRect(5,2,12,6); ctx.fillRect(2,8,18,11);
+      ctx.fillStyle = '#a855f7'; ctx.fillRect(8,4,2,2); ctx.fillRect(12,4,2,2); ctx.fillRect(9,11,4,4);
+      ctx.fillStyle = '#312e81'; ctx.fillRect(4,19,5,5); ctx.fillRect(13,19,5,5);
+    });
+    this.create('wraith', 16, 20, (ctx) => {
+      ctx.fillStyle = '#4c1d95'; ctx.fillRect(4,2,8,13); ctx.fillRect(2,6,12,8); ctx.fillRect(4,15,2,3); ctx.fillRect(7,15,2,4); ctx.fillRect(10,15,2,3);
+      ctx.fillStyle = '#38bdf8'; ctx.fillRect(6,6,1,2); ctx.fillRect(9,6,1,2);
+    });
+    this.create('guardian', 20, 22, (ctx) => {
+      ctx.fillStyle = '#0f172a'; ctx.fillRect(4,2,12,16);
+      ctx.fillStyle = '#be123c'; ctx.fillRect(6,5,8,2); ctx.fillRect(5,10,10,4);
+      ctx.fillStyle = '#fbbf24'; ctx.fillRect(3,8,2,8); ctx.fillRect(15,8,2,8);
+    });
+    this.create('fire_spirit', 16, 18, (ctx) => {
+      ctx.fillStyle = '#ea580c'; ctx.fillRect(5,2,6,3); ctx.fillRect(3,5,10,8); ctx.fillRect(5,13,6,3);
+      ctx.fillStyle = '#facc15'; ctx.fillRect(5,6,6,5);
+      ctx.fillStyle = '#0f172a'; ctx.fillRect(6,7,1,2); ctx.fillRect(9,7,1,2);
+    });
+    this.create('boss_malakor', 36, 40, (ctx) => {
+      ctx.fillStyle = '#f43f5e'; ctx.fillRect(6,0,3,7); ctx.fillRect(27,0,3,7);
+      ctx.fillStyle = '#fda4af'; ctx.fillRect(7,1,1,4); ctx.fillRect(28,1,1,4);
+      ctx.fillStyle = '#fbbf24'; ctx.fillRect(11,3,14,3);
+      ctx.fillStyle = '#3b0764'; ctx.fillRect(2,12,32,22);
+      ctx.fillStyle = '#090d16'; ctx.fillRect(9,6,18,9); ctx.fillRect(5,15,26,18);
+      ctx.fillStyle = '#f43f5e'; ctx.fillRect(13,9,3,2); ctx.fillRect(20,9,3,2);
+      ctx.fillStyle = '#a855f7'; ctx.fillRect(14,18,8,8);
+      ctx.fillStyle = '#fde047'; ctx.fillRect(16,20,4,4);
+      ctx.fillStyle = '#7e22ce'; ctx.fillRect(1,13,5,8); ctx.fillRect(30,13,5,8);
+      ctx.fillStyle = '#fbbf24'; ctx.fillRect(1,13,5,2); ctx.fillRect(30,13,5,2);
+    });
+  }
+};
+
+/* -------------------- 4B. LAS 5 ISLAS -------------------- */
+const ISLAND_STAGES = {
+  1: { stageNum:1, name:'ISLA 1: ALDEA DE ARCANUM', subtitle:'El Despertar del Aprendiz', oceanColor:'#0c2d48', sandColor:'#d4a373', groundColor:'#1e3a2f', pathColor:'#6b5844', track:'stage1', decoKind:'flower', unlockRewards:['NOVA_ARCANA','METEORO'], rewardNames:'NOVA ARCANA y METEORO',
+    npcs:[
+      { id:'eldrin_1', name:'Archimagus Eldrin', x:420, y:430, sprite:'npc_elder', lines:['¡Bienvenido a la Isla de Arcanum! Apunta con 1 dedo índice para caminar libremente.', 'Haz PINZA tipo OK (👌 pulgar+índice tocándose y los otros 3 dedos estirados) para interactuar y avanzar diálogos.', 'Para lanzar IGNIS cierra el PUÑO completamente (✊) y mueve la mano. ¡Derrota al Rey Slime al este!'], talkQuestId:'q_talk' },
+      { id:'lyra_1', name:'Maestra Lyra', x:565, y:335, sprite:'npc_elder', lines:['He restaurado tu salud, maná y pociones al máximo.', 'Recuerda: el escudo de hielo se rompe al instante con IGNIS (puño cerrado).'], heal:true }
+    ],
+    crystals:[{id:'c1_1',x:490,y:735},{id:'c1_2',x:780,y:235}],
+    enemies:[
+      { id:'e1_1', name:'Slime Aprendiz', type:'slime', x:760, y:360, hp:60, maxHp:60, speed:68, damage:8, xp:35, shieldElement:null, weakness:'IGNIS' },
+      { id:'e1_2', name:'Slime de Rocío', type:'slime', x:840, y:610, hp:65, maxHp:65, speed:72, damage:9, xp:40, shieldElement:null, weakness:'GLACIUS' },
+      { id:'e1_3', name:'Slime Cristalino', type:'slime', x:980, y:340, hp:75, maxHp:75, speed:74, damage:10, xp:45, shieldElement:'ICE', weakness:'IGNIS' },
+      { id:'e1_4', name:'Lobo Explorador', type:'wolf', x:1030, y:630, hp:80, maxHp:80, speed:92, damage:11, xp:50, shieldElement:null, weakness:'FULMINIS' }
+    ],
+    boss:{ id:'boss_1', name:'REY SLIME ARCANO', type:'slime', isBoss:true, x:1240, y:490, hp:185, maxHp:185, phase:1, speed:80, damage:13, xp:130, shieldElement:'ICE', weakness:'IGNIS' },
+    quests:[
+      { id:'q_talk', type:'talk', title:'Consejos del Archimagus', desc:'Habla con el Archimagus Eldrin (pinza 👌 o E).', done:false },
+      { id:'q_crystals', type:'crystals', title:'Runas de Iniciación', desc:'Recolecta los 2 Cristales Arcanos (pinza 👌 o E).', progress:0, target:2, done:false },
+      { id:'q_boss', type:'boss', title:'Guardián de Arcanum', desc:'Derrota al Rey Slime Arcano al este.', done:false }
+    ]
+  },
+  2: { stageNum:2, name:'ISLA 2: BOSQUE DE ELDORIA', subtitle:'Espesura de las Sombras Verdes', oceanColor:'#092635', sandColor:'#a3b18a', groundColor:'#143627', pathColor:'#4a3b2c', track:'stage2', decoKind:'mushroom', unlockRewards:['PRISMA_HELADO','TORMENTA'], rewardNames:'PRISMA HELADO y TORMENTA',
+    npcs:[{ id:'sylvan_2', name:'Druida Sylvan', x:410, y:440, sprite:'npc_elder', lines:['¡Bienvenido a Eldoria! Has desbloqueado NOVA ARCANA y METEORO (2 manos).', 'Recolecta las 3 Esencias del Bosque y vence a Fenrir, el Lobo Alfa Ancestral.'], talkQuestId:'q_talk', heal:true }],
+    crystals:[{id:'c2_1',x:520,y:240},{id:'c2_2',x:860,y:740},{id:'c2_3',x:1080,y:230}],
+    enemies:[
+      { id:'e2_1', name:'Lobo Umbrío', type:'wolf', x:720, y:330, hp:90, maxHp:90, speed:112, damage:12, xp:55, shieldElement:null, weakness:'GLACIUS' },
+      { id:'e2_2', name:'Lobo Cazador', type:'wolf', x:860, y:620, hp:100, maxHp:100, speed:118, damage:13, xp:60, shieldElement:null, weakness:'FULMINIS' },
+      { id:'e2_3', name:'Espectro Silvestre', type:'wraith', x:980, y:370, hp:105, maxHp:105, speed:92, damage:14, xp:65, shieldElement:'ICE', weakness:'IGNIS', ranged:true },
+      { id:'e2_4', name:'Gólem Musgoso', type:'golem', x:1040, y:580, hp:125, maxHp:125, speed:66, damage:15, xp:75, shieldElement:null, weakness:'METEORO' },
+      { id:'e2_5', name:'Slime Venenoso', type:'slime', x:770, y:490, hp:85, maxHp:85, speed:82, damage:12, xp:55, shieldElement:null, weakness:'IGNIS' }
+    ],
+    boss:{ id:'boss_2', name:'FENRIR, LOBO ALFA ANCESTRAL', type:'wolf', isBoss:true, x:1245, y:490, hp:265, maxHp:265, phase:1, speed:114, damage:17, xp:190, shieldElement:null, weakness:'METEORO' },
+    quests:[
+      { id:'q_talk', type:'talk', title:'Pacto del Bosque', desc:'Habla con el Druida Sylvan al desembarcar.', done:false },
+      { id:'q_crystals', type:'crystals', title:'Esencias del Bosque', desc:'Recolecta los 3 Cristales de Eldoria.', progress:0, target:3, done:false },
+      { id:'q_boss', type:'boss', title:'Bestia de Eldoria', desc:'Derrota a Fenrir, Lobo Alfa Ancestral.', done:false }
+    ]
+  },
+  3: { stageNum:3, name:'ISLA 3: CUMBRE GLACIAR', subtitle:'Santuario del Hielo Eterno', oceanColor:'#082f49', sandColor:'#bae6fd', groundColor:'#16324f', pathColor:'#334155', track:'stage3', decoKind:'snow', unlockRewards:['PULSO_SISMICO','LANZA_UMBRIA'], rewardNames:'PULSO SÍSMICO y LANZA UMBRÍA',
+    npcs:[{ id:'boreas_3', name:'Oráculo Boreas', x:410, y:450, sprite:'npc_elder', lines:['PRISMA HELADO y TORMENTA ya están disponibles en tu grimorio.', 'Los enemigos aquí portan escudos de escarcha: derrítelos con IGNIS (puño cerrado).'], talkQuestId:'q_talk', heal:true }],
+    crystals:[{id:'c3_1',x:640,y:230},{id:'c3_2',x:680,y:740},{id:'c3_3',x:1120,y:720}],
+    enemies:[
+      { id:'e3_1', name:'Espectro Glacial', type:'wraith', x:740, y:320, hp:120, maxHp:120, speed:100, damage:15, xp:80, shieldElement:'ICE', weakness:'IGNIS', ranged:true },
+      { id:'e3_2', name:'Gólem de Escarcha', type:'golem', x:920, y:590, hp:145, maxHp:145, speed:68, damage:18, xp:90, shieldElement:'ICE', weakness:'TORMENTA' },
+      { id:'e3_3', name:'Centinela Polar', type:'guardian', x:1050, y:310, hp:140, maxHp:140, speed:90, damage:17, xp:90, shieldElement:null, weakness:'PRISMA_HELADO' },
+      { id:'e3_4', name:'Lobo Ártico', type:'wolf', x:820, y:490, hp:115, maxHp:115, speed:122, damage:16, xp:80, shieldElement:null, weakness:'IGNIS' },
+      { id:'e3_5', name:'Espectro de Ventisca', type:'wraith', x:1080, y:620, hp:125, maxHp:125, speed:102, damage:16, xp:85, shieldElement:'ICE', weakness:'IGNIS', ranged:true }
+    ],
+    boss:{ id:'boss_3', name:'KRYOS, TITÁN DE ESCARCHA', type:'golem', isBoss:true, x:1245, y:490, hp:345, maxHp:345, phase:1, speed:76, damage:20, xp:260, shieldElement:'ICE', weakness:'IGNIS', ranged:true },
+    quests:[
+      { id:'q_talk', type:'talk', title:'Sabiduría Glacial', desc:'Consulta al Oráculo Boreas.', done:false },
+      { id:'q_crystals', type:'crystals', title:'Fragmentos de Aurora', desc:'Recolecta los 3 Cristales Glaciares.', progress:0, target:3, done:false },
+      { id:'q_boss', type:'boss', title:'Señor del Invierno', desc:'Derrota a Kryos, Titán de Escarcha.', done:false }
+    ]
+  },
+  4: { stageNum:4, name:'ISLA 4: RUINAS DE OBSIDIANA', subtitle:'Forja de los Antiguos', oceanColor:'#1f1024', sandColor:'#78350f', groundColor:'#23192d', pathColor:'#3f2e3e', track:'stage4', decoKind:'rune', unlockRewards:[], rewardNames:'Maestría Elemental Completa',
+    npcs:[{ id:'kael_4', name:'Archivista Kael', x:410, y:450, sprite:'npc_elder', lines:['¡Dominas los 11 hechizos! Prueba PULSO SÍSMICO (2 puños) y LANZA UMBRÍA (3 dedos en ambas manos).', 'Purifica los 3 Núcleos Rúnicos y derrota a Ignar, el Coloso de Obsidiana.'], talkQuestId:'q_talk', heal:true }],
+    crystals:[{id:'c4_1',x:580,y:240},{id:'c4_2',x:920,y:220},{id:'c4_3',x:950,y:740}],
+    enemies:[
+      { id:'e4_1', name:'Gólem de Magma', type:'golem', x:750, y:350, hp:165, maxHp:165, speed:72, damage:20, xp:110, shieldElement:null, weakness:'PULSO_SISMICO' },
+      { id:'e4_2', name:'Guardián Rúnico', type:'guardian', x:960, y:590, hp:175, maxHp:175, speed:95, damage:21, xp:120, shieldElement:'ICE', weakness:'LANZA_UMBRIA' },
+      { id:'e4_3', name:'Espectro de Ceniza', type:'wraith', x:1080, y:340, hp:150, maxHp:150, speed:110, damage:19, xp:110, shieldElement:null, weakness:'NOVA_ARCANA', ranged:true },
+      { id:'e4_4', name:'Espíritu Ígneo', type:'fire_spirit', x:840, y:490, hp:145, maxHp:145, speed:108, damage:19, xp:105, shieldElement:null, weakness:'GLACIUS', ranged:true },
+      { id:'e4_5', name:'Centinela de Basalto', type:'guardian', x:1110, y:620, hp:170, maxHp:170, speed:92, damage:21, xp:115, shieldElement:null, weakness:'TORMENTA' }
+    ],
+    boss:{ id:'boss_4', name:'IGNAR, COLOSO DE OBSIDIANA', type:'guardian', isBoss:true, x:1245, y:490, hp:425, maxHp:425, phase:1, speed:94, damage:23, xp:350, shieldElement:'ICE', weakness:'LANZA_UMBRIA', ranged:true },
+    quests:[
+      { id:'q_talk', type:'talk', title:'Secretos de Obsidiana', desc:'Habla con el Archivista Kael.', done:false },
+      { id:'q_crystals', type:'crystals', title:'Núcleos de Obsidiana', desc:'Recolecta los 3 Núcleos Rúnicos.', progress:0, target:3, done:false },
+      { id:'q_boss', type:'boss', title:'Titán de la Forja', desc:'Derrota a Ignar, Coloso de Obsidiana.', done:false }
+    ]
+  },
+  5: { stageNum:5, name:'ISLA 5: CASTILLO DEL VACÍO', subtitle:'Trono Final de Malakor', oceanColor:'#12071a', sandColor:'#4c1d95', groundColor:'#180c24', pathColor:'#2e1065', track:'stage5', decoKind:'ember', unlockRewards:[], rewardNames:'TÍTULO SUPREMO: GRAN MAESTRO DE MAGIA',
+    npcs:[{ id:'eldrin_5', name:'Proyección de Eldrin', x:410, y:450, sprite:'npc_elder', lines:['Has llegado al Trono del Vacío. Malakor tiene 3 fases, ataques a distancia y ondas abisales.', 'Usa ESCUDO ARCANO (ambas palmas juntas) para bloquear sus rayos y cataclismos.', 'Recoge los 3 Sellos del Vacío y derrota a Malakor para liberar las 5 Islas.'], talkQuestId:'q_talk', heal:true }],
+    crystals:[{id:'c5_1',x:640,y:230},{id:'c5_2',x:640,y:740},{id:'c5_3',x:1050,y:230}],
+    enemies:[
+      { id:'e5_1', name:'Caballero del Vacío', type:'guardian', x:740, y:340, hp:185, maxHp:185, speed:102, damage:22, xp:130, shieldElement:'ICE', weakness:'IGNIS' },
+      { id:'e5_2', name:'Sombra Abisal', type:'wraith', x:890, y:620, hp:170, maxHp:170, speed:118, damage:21, xp:125, shieldElement:null, weakness:'TORMENTA', ranged:true },
+      { id:'e5_3', name:'Llamarada del Abismo', type:'fire_spirit', x:940, y:350, hp:165, maxHp:165, speed:112, damage:21, xp:125, shieldElement:null, weakness:'PRISMA_HELADO', ranged:true },
+      { id:'e5_4', name:'Coloso del Crepúsculo', type:'golem', x:1060, y:610, hp:210, maxHp:210, speed:75, damage:24, xp:145, shieldElement:'ICE', weakness:'IGNIS' },
+      { id:'e5_5', name:'Acechador Nocturno', type:'wolf', x:810, y:490, hp:160, maxHp:160, speed:130, damage:20, xp:120, shieldElement:null, weakness:'METEORO' }
+    ],
+    boss:{ id:'boss_5', name:'MALAKOR, SEÑOR DEL VACÍO', type:'boss_malakor', isBoss:true, isFinalBoss:true, x:1245, y:490, hp:560, maxHp:560, phase:1, speed:95, damage:25, xp:750, shieldElement:null, weakness:'NOVA_ARCANA', ranged:true },
+    quests:[
+      { id:'q_talk', type:'talk', title:'Último Consejo', desc:'Habla con la Proyección de Eldrin.', done:false },
+      { id:'q_crystals', type:'crystals', title:'Sellos del Abismo', desc:'Recolecta los 3 Sellos del Vacío.', progress:0, target:3, done:false },
+      { id:'q_boss', type:'boss', title:'Jefe Final: Malakor', desc:'Derrota a Malakor, Señor del Vacío, en su trono.', done:false }
+    ]
+  }
+};
+
+/* -------------------- 5. MOTOR PRINCIPAL DEL JUEGO -------------------- */
+const Game = {
+  canvas: document.getElementById('gameCanvas'),
+  ctx: null,
+  miniCamCtx: document.getElementById('miniCameraCanvas').getContext('2d'),
+  calibCtx: document.getElementById('calibCanvas').getContext('2d'),
+  diagramCtx: document.getElementById('gesture-diagram-canvas').getContext('2d'),
+
+  state: 'MENU',
+  lastTime: 0,
+  camera: { x:0, y:0, shake:0 },
+  freezeTimer: 0,
+  worldTime: 0,
+  currentStageNum: 1,
+  stagePortalOpen: false,
+
+  world: {
+    width: 1560, height: 980,
+    islandRect: { x:180, y:110, w:1200, h:760 },
+    obstacles: [], decorations: [], props: [], crystals: [],
+    portal: { x:1315, y:490, active:false }
+  },
+
+  player: {
+    x:300, y:490, vx:0, vy:0,
+    speed: 225,
+    hp: 100, maxHp: 100, mp: 100, maxMp: 100,
+    level: 1, xp: 0, nextXp: 100,
+    potions: 3,
+    shieldTimer: 0, invulnTimer: 0,
+    animTimer: 0, facing: 1,
+    unlockedSpells: {},
+    inventory: [
+      { name:'Poción de Vida y Maná', desc:'Restaura 60 HP y 60 MP [Q]', count:3 },
+      { name:'Grimorio de las 5 Islas', desc:'Registra todos los hechizos aprendidos', count:1 }
+    ],
+    quests: []
+  },
+
+  npcs: [], enemies: [], projectiles: [], enemyProjectiles: [], pickups: [], particles: [], floatingTexts: [], shockwaves: [],
+  keys: {},
+  activeCombatEnemy: null, combatPrompt: null,
+  castCooldown: 0,
+
+  dialogueQueue: [], dialogueTotal: 0, dialogueCallback: null,
+
+  init() {
+    this.ctx = this.canvas.getContext('2d');
+    SpriteFactory.initAll();
+    this.resizeCanvas();
+    window.addEventListener('resize', () => this.resizeCanvas());
+    this.bindInputs();
+    this.checkSavedGame();
+    requestAnimationFrame((t) => this.loop(t));
+  },
+
+  resizeCanvas() {
+    this.canvas.width = window.innerWidth;
+    this.canvas.height = window.innerHeight;
+  },
+
+  bindInputs() {
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      this.keys[k] = true;
+      if (this.state === 'PLAYING') {
+        if (k === 'e') this.interact();
+        else if (k === 'i') UI.toggleModal('inventory');
+        else if (k === 'k') UI.toggleModal('spellbook');
+        else if (k === 'j') UI.toggleModal('quests');
+        else if (k === 'q') this.usePotion();
+        else if (k === 'escape') this.togglePause();
+        for (const sp of Object.values(SPELLS)) {
+          if (e.key === sp.keyFallback) HandTracker.triggerFallbackKey(sp.id);
+        }
+      } else if (this.state === 'DIALOGUE') {
+        if (k === 'e' || e.key === ' ' || e.key === 'Enter') this.advanceDialogue();
+      } else if (e.key === 'Escape') {
+        if (document.getElementById('screen-modal').classList.contains('active')) UI.closeModal();
+        else if (this.state === 'PAUSED') this.togglePause();
+      }
+    });
+    window.addEventListener('keyup', (e) => { this.keys[e.key.toLowerCase()] = false; });
+  },
+
+  checkSavedGame() {
+    const raw = localStorage.getItem('arcane_fingers_save_v3');
+    const btn = document.getElementById('btn-continue');
+    if (btn) btn.disabled = !raw;
+  },
+
+  startNewGame() {
+    AudioSys.init(); AudioSys.playClick();
+    this.resetWorldState(1, false);
+    UI.hideAllScreens();
+    document.getElementById('hud-layer').classList.add('active');
+    this.state = 'PLAYING';
+    AudioSys.setMusicTrack(ISLAND_STAGES[1].track);
+    UI.toast(`¡Bienvenido a ${ISLAND_STAGES[1].name}!`);
+    this.updateHUD();
+  },
+
+  continueGame() {
+    AudioSys.init(); AudioSys.playClick();
+    const raw = localStorage.getItem('arcane_fingers_save_v3');
+    if (!raw) return;
+    try {
+      const data = JSON.parse(raw);
+      const savedStage = Math.min(5, Math.max(1, data.currentStageNum || 1));
+      this.resetWorldState(savedStage, false);
+      Object.assign(this.player, data.player);
+      if (Array.isArray(data.questsState) && data.questsState.length === this.player.quests.length) {
+        data.questsState.forEach((qs, i) => Object.assign(this.player.quests[i], qs));
+      }
+      if (Array.isArray(data.collectedCrystals)) {
+        this.world.crystals.forEach(c => { if (data.collectedCrystals.includes(c.id)) c.collected = true; });
+      }
+      if (Array.isArray(data.deadEnemies)) {
+        this.enemies.forEach(e => {
+          if (data.deadEnemies.includes(e.id)) { e.dead = true; e.hp = 0; }
+        });
+      }
+      this.checkAllStageQuestsCompleted(false);
+      UI.hideAllScreens();
+      document.getElementById('hud-layer').classList.add('active');
+      this.state = 'PLAYING';
+      AudioSys.setMusicTrack(ISLAND_STAGES[this.currentStageNum].track);
+      UI.toast(`Partida cargada en Nivel ${this.currentStageNum}/5.`);
+      this.updateHUD();
+    } catch(e) { UI.toast('Error al cargar partida.'); }
+  },
+
+  saveGame(notify=false) {
+    const payload = {
+      currentStageNum: this.currentStageNum,
+      player: {
+        x: this.player.x, y: this.player.y,
+        hp: this.player.hp, maxHp: this.player.maxHp,
+        mp: this.player.mp, maxMp: this.player.maxMp,
+        level: this.player.level, xp: this.player.xp, nextXp: this.player.nextXp,
+        potions: this.player.potions,
+        unlockedSpells: this.player.unlockedSpells,
+        inventory: this.player.inventory
+      },
+      questsState: this.player.quests,
+      collectedCrystals: this.world.crystals.filter(c => c.collected).map(c => c.id),
+      deadEnemies: this.enemies.filter(e => e.dead).map(e => e.id)
+    };
+    localStorage.setItem('arcane_fingers_save_v3', JSON.stringify(payload));
+    this.checkSavedGame();
+    if (notify) UI.toast(`Progreso guardado (Nivel ${this.currentStageNum}/5).`);
+  },
+
+  resetProgress() {
+    localStorage.removeItem('arcane_fingers_save_v3');
+    this.checkSavedGame();
+    UI.toast('Progreso eliminado.');
+  },
+
+  returnToMenu() {
+    this.saveGame(false);
+    this.state = 'MENU';
+    document.getElementById('hud-layer').classList.remove('active');
+    document.getElementById('dialogue-box').classList.remove('active');
+    UI.showScreen('screen-menu');
+    AudioSys.setMusicTrack('menu');
+  },
+
+  respawnOrRestart() {
+    this.resetWorldState(this.currentStageNum, true);
+    UI.hideAllScreens();
+    document.getElementById('hud-layer').classList.add('active');
+    this.state = 'PLAYING';
+    AudioSys.setMusicTrack(ISLAND_STAGES[this.currentStageNum].track);
+    this.updateHUD();
+  },
+
+  advanceToNextStage() {
+    AudioSys.playLevelUp();
+    if (this.currentStageNum < 5) {
+      const nextNum = this.currentStageNum + 1;
+      this.resetWorldState(nextNum, true);
+      this.saveGame(false);
+      UI.hideAllScreens();
+      document.getElementById('hud-layer').classList.add('active');
+      this.state = 'PLAYING';
+      AudioSys.setMusicTrack(ISLAND_STAGES[nextNum].track);
+      UI.toast(`¡Has llegado a ${ISLAND_STAGES[nextNum].name}!`);
+      this.updateHUD();
+    } else {
+      this.returnToMenu();
+    }
+  },
+
+  togglePause() {
+    if (this.state === 'PLAYING') { this.state = 'PAUSED'; UI.showScreen('screen-pause'); }
+    else if (this.state === 'PAUSED') { this.state = 'PLAYING'; UI.hideAllScreens(); }
+  },
+
+  resetWorldState(stageNum=1, keepProgression=false) {
+    this.currentStageNum = stageNum;
+    const stage = ISLAND_STAGES[stageNum];
+    if (!keepProgression) {
+      Object.assign(this.player, {
+        hp:100, maxHp:100, mp:100, maxMp:100,
+        level:1, xp:0, nextXp:100, potions:3,
+        unlockedSpells: {}
+      });
+      for (const sp of Object.values(SPELLS)) this.player.unlockedSpells[sp.id] = sp.unlockedByDefault;
+    } else {
+      this.player.hp = this.player.maxHp;
+      this.player.mp = this.player.maxMp;
+      this.player.potions = Math.max(this.player.potions, 3);
+    }
+    this.player.x = 290; this.player.y = 490;
+    this.player.shieldTimer = 0; this.player.invulnTimer = 0;
+    this.activeCombatEnemy = null; this.combatPrompt = null;
+    this.projectiles = []; this.enemyProjectiles = []; this.pickups = [];
+    this.particles = []; this.floatingTexts = []; this.shockwaves = [];
+    this.stagePortalOpen = false;
+    document.getElementById('combat-prompt-box').classList.remove('active');
+    document.getElementById('boss-hud').classList.remove('active');
+    document.getElementById('dialogue-box').classList.remove('active');
+    this.player.quests = stage.quests.map(q => ({ ...q }));
+    this.buildIslandMap(stage);
+  },
+
+  buildIslandMap(stage) {
+    const isl = this.world.islandRect;
+    const obs = [], dec = [], props = [];
+    obs.push({ x:0, y:0, w:this.world.width, h:isl.y, type:'water' });
+    obs.push({ x:0, y:isl.y+isl.h, w:this.world.width, h:this.world.height-(isl.y+isl.h), type:'water' });
+    obs.push({ x:0, y:0, w:isl.x, h:this.world.height, type:'water' });
+    obs.push({ x:isl.x+isl.w, y:0, w:this.world.width-(isl.x+isl.w), h:this.world.height, type:'water' });
+
+    if (stage.stageNum === 1) {
+      obs.push({ x:340, y:195, w:140, h:95, type:'house', color:'#78350f', roof:'#b45309' });
+      obs.push({ x:635, y:190, w:140, h:95, type:'house', color:'#78350f', roof:'#1d4ed8' });
+      obs.push({ x:350, y:655, w:140, h:95, type:'house', color:'#78350f', roof:'#047857' });
+      obs.push({ x:540, y:460, w:64, h:64, type:'fountain' });
+      props.push({ x:310, y:330, type:'lantern' }, { x:610, y:330, type:'lantern' }, { x:515, y:645, type:'lantern' }, { x:1130, y:415, type:'lantern' }, { x:1130, y:565, type:'lantern' });
+      props.push({ x:495, y:245, type:'crates' }, { x:325, y:695, type:'crates' });
+    } else if (stage.stageNum === 2) {
+      [[470,200],[720,185],[980,200],[480,695],[790,715],[1030,685],[810,435]].forEach(([x,y]) => obs.push({ x,y, w:52, h:52, type:'tree' }));
+      props.push({ x:455, y:410, type:'lantern' }, { x:700, y:410, type:'lantern' }, { x:950, y:560, type:'lantern' }, { x:1140, y:415, type:'lantern' }, { x:1140, y:565, type:'lantern' });
+    } else if (stage.stageNum === 3) {
+      [[500,210],[780,210],[1040,210],[500,690],[780,690],[1040,690],[840,450]].forEach(([x,y]) => obs.push({ x,y, w:46, h:58, type:'ice_pillar' }));
+      props.push({ x:460, y:415, type:'brazier', color:'#38bdf8' }, { x:750, y:415, type:'brazier', color:'#38bdf8' }, { x:1140, y:410, type:'brazier', color:'#38bdf8' }, { x:1140, y:570, type:'brazier', color:'#38bdf8' });
+    } else if (stage.stageNum === 4) {
+      [[510,220],[770,195],[1020,230],[520,685],[810,705],[1050,665],[850,450]].forEach(([x,y]) => obs.push({ x,y, w:56, h:46, type:'obsidian_rock' }));
+      props.push({ x:460, y:415, type:'brazier', color:'#f97316' }, { x:740, y:565, type:'brazier', color:'#f97316' }, { x:1000, y:415, type:'brazier', color:'#f97316' }, { x:1140, y:410, type:'brazier', color:'#f97316' }, { x:1140, y:570, type:'brazier', color:'#f97316' });
+    } else {
+      [[520,200],[800,200],[1060,200],[520,690],[800,690],[1060,690],[920,360],[920,580]].forEach(([x,y]) => obs.push({ x,y, w:46, h:60, type:'void_pillar' }));
+      props.push(
+        { x:470, y:415, type:'brazier', color:'#a855f7' },
+        { x:730, y:415, type:'brazier', color:'#a855f7' },
+        { x:730, y:565, type:'brazier', color:'#a855f7' },
+        { x:1120, y:390, type:'brazier', color:'#f43f5e' },
+        { x:1120, y:590, type:'brazier', color:'#f43f5e' },
+        { x:1245, y:490, type:'void_throne' }
+      );
+    }
+    this.world.obstacles = obs;
+    this.world.props = props;
+
+    for (let i = 0; i < 165; i++) {
+      dec.push({
+        x: isl.x + 36 + Math.random()*(isl.w-72),
+        y: isl.y + 36 + Math.random()*(isl.h-72),
+        kind: i % 3 === 0 ? 'tuft' : stage.decoKind,
+        size: 2 + Math.random()*3,
+        phase: Math.random()*Math.PI*2
+      });
+    }
+    this.world.decorations = dec;
+    this.world.crystals = stage.crystals.map(c => ({ ...c, collected:false }));
+    this.world.portal = { x:1315, y:490, active:false };
+    this.npcs = stage.npcs.map(n => ({ ...n }));
+    const allEnemies = [...stage.enemies, stage.boss];
+    this.enemies = allEnemies.map(en => ({
+      ...en, vx:0, vy:0,
+      attackCooldown: 1.6,
+      rangedCooldown: 2.8,
+      specialCooldown: 5.5,
+      chargingAttack:false, chargeTimer:0,
+      telegraphRing: null,
+      stunTimer: 0, hurtTimer: 0, dead: false
+    }));
+  },
+
+  getCurrentZone() { return ISLAND_STAGES[this.currentStageNum]; },
+
+  checkAllStageQuestsCompleted(triggerReward=true) {
+    const allDone = this.player.quests.every(q => q.done);
+    if (!allDone) return false;
+    const stage = ISLAND_STAGES[this.currentStageNum];
+    if (triggerReward && !this.stagePortalOpen) {
+      for (const id of stage.unlockRewards) this.player.unlockedSpells[id] = true;
+      this.stagePortalOpen = true;
+      this.world.portal.active = true;
+      AudioSys.playLevelUp();
+      this.spawnParticles(this.world.portal.x, this.world.portal.y, '#38bdf8', 40);
+      this.saveGame(false);
+      if (this.currentStageNum < 5) {
+        UI.toast(`¡ISLA ${this.currentStageNum} COMPLETADA! Entra al Portal Azul al este.`);
+      } else {
+        this.state = 'GAMEOVER';
+        document.getElementById('gameover-title').textContent = '¡HAS VENCIDO A MALAKOR!';
+        document.getElementById('gameover-desc').textContent = '¡Felicidades, Gran Maestro de Magia! Derrotaste a Malakor, Señor del Vacío, completaste las 5 Islas y dominaste los 11 hechizos arcanos.';
+        document.getElementById('btn-next-stage').style.display = 'none';
+        const btnRetry = document.getElementById('btn-retry-stage');
+        btnRetry.textContent = 'JUGAR NUEVA AVENTURA';
+        btnRetry.onclick = () => Game.startNewGame();
+        UI.showScreen('screen-gameover');
+      }
+    } else if (allDone) {
+      this.stagePortalOpen = true;
+      this.world.portal.active = true;
+    }
+    return true;
+  },
+
+  rectIntersect(r1, r2) {
+    return !(r2.x > r1.x+r1.w || r2.x+r2.w < r1.x || r2.y > r1.y+r1.h || r2.y+r2.h < r1.y);
+  },
+
+  moveWithCollision(entity, dx, dy, halfW=14, halfH=16) {
+    entity.x += dx;
+    let box = { x:entity.x-halfW, y:entity.y-halfH, w:halfW*2, h:halfH*2 };
+    for (const o of this.world.obstacles) {
+      if (this.rectIntersect(box, o)) { entity.x -= dx; break; }
+    }
+    entity.y += dy;
+    box = { x:entity.x-halfW, y:entity.y-halfH, w:halfW*2, h:halfH*2 };
+    for (const o of this.world.obstacles) {
+      if (this.rectIntersect(box, o)) { entity.y -= dy; break; }
+    }
+  },
+
+  updatePlayerMovement(dt) {
+    if (this.state !== 'PLAYING') return;
+    let dx = 0, dy = 0;
+    if (this.keys['w'] || this.keys['arrowup'])    dy -= 1;
+    if (this.keys['s'] || this.keys['arrowdown'])  dy += 1;
+    if (this.keys['a'] || this.keys['arrowleft'])  dx -= 1;
+    if (this.keys['d'] || this.keys['arrowright']) dx += 1;
+    if (dx === 0 && dy === 0 && HandTracker.isCameraActive) {
+      const mv = HandTracker.getMovementVector();
+      dx = mv.x; dy = mv.y;
+    }
+    const mag = Math.hypot(dx, dy);
+    if (mag > 0.1) {
+      dx /= mag; dy /= mag;
+      if (dx !== 0) this.player.facing = dx > 0 ? 1 : -1;
+      const step = this.player.speed * dt;
+      this.moveWithCollision(this.player, dx*step, dy*step);
+      this.player.animTimer += dt * 6;
+    }
+
+    if (this.world.portal.active && Math.hypot(this.player.x - this.world.portal.x, this.player.y - this.world.portal.y) < 46) {
+      this.openStageCompleteModal();
+    }
+  },
+
+  tryCastFromGesture() {
+    if (this.state !== 'PLAYING') return;
+    if (this.castCooldown > 0) return;
+    const spellId = HandTracker.detectDynamicSpell();
+    if (!spellId || !SPELLS[spellId]) return;
+    this.castSpell(spellId);
+  },
+
+  getNearbyInteractable() {
+    if (this.world.portal.active && Math.hypot(this.player.x - this.world.portal.x, this.player.y - this.world.portal.y) < 78) return { type:'portal' };
+    for (const npc of this.npcs) {
+      if (Math.hypot(this.player.x - npc.x, this.player.y - npc.y) < 76) return { type:'npc', npc };
+    }
+    for (const cr of this.world.crystals) {
+      if (!cr.collected && Math.hypot(this.player.x - cr.x, this.player.y - cr.y) < 68) return { type:'crystal', crystal: cr };
+    }
+    return null;
+  },
+
+  handlePinchActions(dt) {
+    if (!HandTracker.isCameraActive) return;
+    const pinched = HandTracker.updatePinchTrigger(dt);
+
+    const pinchFill = document.getElementById('dialogue-pinch-fill');
+    if (pinchFill) {
+      const pct = HandTracker.pinchActive ? Math.min(100, (HandTracker.pinchHoldTime / 0.55) * 100) : 0;
+      pinchFill.style.width = pct + '%';
+    }
+
+    if (!pinched) return;
+
+    if (this.state === 'DIALOGUE') {
+      AudioSys.playPinch();
+      this.advanceDialogue();
+    } else if (this.state === 'PLAYING') {
+      if (this.getNearbyInteractable()) {
+        AudioSys.playPinch();
+        this.interact();
+      }
+    } else if (this.state === 'GAMEOVER') {
+      const btnNext = document.getElementById('btn-next-stage');
+      if (btnNext && btnNext.style.display !== 'none') {
+        AudioSys.playPinch();
+        this.advanceToNextStage();
+      }
+    }
+  },
+
+  interact() {
+    if (this.world.portal.active && Math.hypot(this.player.x - this.world.portal.x, this.player.y - this.world.portal.y) < 78) {
+      this.openStageCompleteModal();
+      return;
+    }
+    for (const npc of this.npcs) {
+      if (Math.hypot(this.player.x - npc.x, this.player.y - npc.y) < 76) {
+        AudioSys.playClick();
+        this.state = 'DIALOGUE';
+        this.dialogueQueue = [...npc.lines];
+        this.dialogueTotal = npc.lines.length;
+        this.dialogueCallback = () => {
+          if (npc.heal) {
+            this.player.hp = this.player.maxHp;
+            this.player.mp = this.player.maxMp;
+            this.player.potions = Math.max(this.player.potions, 3);
+            UI.toast('¡Vida, Maná y Pociones restaurados!');
+          }
+          if (npc.talkQuestId) {
+            const q = this.player.quests.find(item => item.id === npc.talkQuestId);
+            if (q && !q.done) {
+              q.done = true;
+              this.gainXp(45);
+              UI.toast(`Misión completada: ${q.title}`);
+              this.saveGame(false);
+              this.checkAllStageQuestsCompleted(true);
+            }
+          }
+        };
+        document.getElementById('dialogue-speaker').textContent = npc.name;
+        document.getElementById('dialogue-box').classList.add('active');
+        this.advanceDialogue();
+        return;
+      }
+    }
+    for (const cr of this.world.crystals) {
+      if (!cr.collected && Math.hypot(this.player.x - cr.x, this.player.y - cr.y) < 68) {
+        cr.collected = true;
+        AudioSys.playLevelUp();
+        this.spawnParticles(cr.x, cr.y, '#a855f7', 24);
+        const qCrys = this.player.quests.find(q => q.type === 'crystals');
+        if (qCrys && !qCrys.done) {
+          qCrys.progress++;
+          if (qCrys.progress >= qCrys.target) {
+            qCrys.done = true;
+            this.gainXp(85);
+            UI.toast(`¡Misión completada: ${qCrys.title}!`);
+          } else {
+            UI.toast(`Cristal recogido (${qCrys.progress}/${qCrys.target})`);
+          }
+          this.saveGame(false);
+          this.checkAllStageQuestsCompleted(true);
+        }
+        this.updateHUD();
+        return;
+      }
+    }
+  },
+
+  openStageCompleteModal() {
+    const st = ISLAND_STAGES[this.currentStageNum];
+    this.saveGame(false);
+    this.state = 'GAMEOVER';
+    document.getElementById('gameover-title').textContent = `¡${st.name} COMPLETADA!`;
+    document.getElementById('gameover-desc').textContent = `Has completado todas las misiones de esta isla. Recompensa: ${st.rewardNames}. (Haz PINZA 👌 o pulsa el botón para avanzar)`;
+    const btnNext = document.getElementById('btn-next-stage');
+    btnNext.style.display = this.currentStageNum < 5 ? 'inline-flex' : 'none';
+    const btnRetry = document.getElementById('btn-retry-stage');
+    btnRetry.textContent = 'REPETIR ESTA ISLA';
+    btnRetry.onclick = () => Game.respawnOrRestart();
+    UI.showScreen('screen-gameover');
+  },
+
+  advanceDialogue() {
+    if (this.dialogueQueue.length === 0) {
+      document.getElementById('dialogue-box').classList.remove('active');
+      this.state = 'PLAYING';
+      if (this.dialogueCallback) { this.dialogueCallback(); this.dialogueCallback = null; }
+      this.updateHUD();
+      return;
+    }
+    const currentIndex = this.dialogueTotal - this.dialogueQueue.length + 1;
+    document.getElementById('dialogue-counter').textContent = `${currentIndex} / ${this.dialogueTotal}`;
+    document.getElementById('dialogue-text').textContent = this.dialogueQueue.shift();
+    AudioSys.playHover();
+  },
+
+  usePotion() {
+    if (this.player.potions <= 0) { UI.toast('No te quedan pociones.'); return; }
+    if (this.player.hp >= this.player.maxHp && this.player.mp >= this.player.maxMp) { UI.toast('Ya estás al máximo.'); return; }
+    this.player.potions--;
+    this.player.hp = Math.min(this.player.maxHp, this.player.hp + 60);
+    this.player.mp = Math.min(this.player.maxMp, this.player.mp + 60);
+    AudioSys.playLevelUp();
+    this.spawnParticles(this.player.x, this.player.y, '#34d399', 18);
+    this.addFloatingText(this.player.x, this.player.y-24, '+60 HP / +60 MP', '#34d399');
+    this.updateHUD();
+  },
+
+  gainXp(amount) {
+    this.player.xp += amount;
+    while (this.player.xp >= this.player.nextXp) {
+      this.player.xp -= this.player.nextXp;
+      this.player.level++;
+      this.player.nextXp = Math.round(this.player.nextXp * 1.35);
+      this.player.maxHp += 22; this.player.maxMp += 22;
+      this.player.hp = this.player.maxHp; this.player.mp = this.player.maxMp;
+      AudioSys.playLevelUp();
+      this.spawnParticles(this.player.x, this.player.y, '#fde047', 30);
+      UI.toast(`¡SUBISTE AL NIVEL ${this.player.level}!`);
+    }
+    this.updateHUD();
+  },
+
+  evaluateCombatSituation(enemy) {
+    if (!enemy) {
+      this.combatPrompt = null;
+      document.getElementById('combat-prompt-box').classList.remove('active');
+      return;
+    }
+    let prompt = null;
+    if (enemy.chargingAttack || enemy.telegraphRing) {
+      prompt = { title:'¡EL ENEMIGO CARGA UN ATAQUE!', spellId:'ESCUDO_ARCANO', hint:'Junta ambas palmas abiertas al centro' };
+    } else if (enemy.shieldElement === 'ICE') {
+      prompt = { title:'¡ESCUDO DE HIELO ACTIVO!', spellId:'IGNIS', hint:'Cierra el PUÑO (✊) y mueve la mano' };
+    } else if (enemy.stunTimer > 0 && this.player.unlockedSpells.METEORO) {
+      prompt = { title:'¡ENEMIGO ATURDIDO!', spellId:'METEORO', hint:'1 Puño + 1 Palma abierta + movimiento' };
+    } else if (enemy.isFinalBoss && enemy.phase === 3) {
+      prompt = { title:'¡MALAKOR DESATA EL VACÍO!', spellId:'NOVA_ARCANA', hint:'Ambas palmas abiertas separadas + movimiento' };
+    } else {
+      const target = this.player.unlockedSpells[enemy.weakness] ? enemy.weakness : 'ARCANUM';
+      const sp = SPELLS[target];
+      prompt = { title:`COMBATE CONTRA ${enemy.name.toUpperCase()}`, spellId: sp.id, hint: sp.gestureDesc };
+    }
+    if (!this.combatPrompt || this.combatPrompt.spellId !== prompt.spellId || this.combatPrompt.title !== prompt.title) {
+      this.combatPrompt = prompt;
+      const sp = SPELLS[prompt.spellId];
+      document.getElementById('combat-alert-title').textContent = prompt.title;
+      document.getElementById('combat-alert-spell').textContent = `UTILIZA ${sp.name}`;
+      document.getElementById('combat-alert-hint').textContent = prompt.hint;
+      this.drawGestureDiagram(sp.diagramType);
+    }
+    document.getElementById('combat-prompt-box').classList.add('active');
+  },
+
+  castSpell(spellId) {
+    const sp = SPELLS[spellId];
+    if (!sp) return;
+    if (!this.player.unlockedSpells[spellId]) { UI.toast(`Aún no has desbloqueado ${sp.name}.`); return; }
+    if (this.player.mp < sp.mana) { UI.toast('Maná insuficiente (recoge orbes azules).'); return; }
+    if (sp.hands === 2 && HandTracker.isCameraActive && (!HandTracker.leftHand || !HandTracker.rightHand)) {
+      UI.toast(`¡${sp.name} requiere AMBAS manos visibles!`); return;
+    }
+    this.player.mp -= sp.mana;
+    this.castCooldown = 0.55;
+    AudioSys.playSpellSound(sp.id);
+    this.spawnParticles(this.player.x, this.player.y, sp.color, 18);
+    UI.toast(`¡${sp.name} invocado!`);
+
+    if (sp.id === 'ESCUDO_ARCANO') {
+      this.player.shieldTimer = 4.2;
+      this.addFloatingText(this.player.x, this.player.y-26, '¡ESCUDO ARCANO!', '#22d3ee');
+      this.updateHUD();
+      return;
+    }
+
+    let target = this.activeCombatEnemy;
+    if (!target || target.dead) {
+      let bestDist = 480;
+      for (const e of this.enemies) {
+        if (e.dead) continue;
+        const d = Math.hypot(e.x - this.player.x, e.y - this.player.y);
+        if (d < bestDist) { bestDist = d; target = e; }
+      }
+    }
+    const angle = target ? Math.atan2(target.y - this.player.y, target.x - this.player.x) : (this.player.facing >= 0 ? 0 : Math.PI);
+
+    if (sp.id === 'NOVA_ARCANA' || sp.id === 'PULSO_SISMICO' || sp.id === 'TORMENTA') {
+      this.camera.shake = 10;
+      this.shockwaves.push({ x: this.player.x, y: this.player.y, r: 20, maxR: 240, color: sp.color, life: 0.45 });
+      for (const e of this.enemies) {
+        if (e.dead) continue;
+        if (Math.hypot(e.x - this.player.x, e.y - this.player.y) < 245) {
+          this.applySpellDamage(e, sp);
+          if (sp.id === 'PULSO_SISMICO') e.stunTimer = 3.0;
+        }
+      }
+      this.updateHUD();
+      return;
+    }
+
+    this.projectiles.push({
+      x: this.player.x, y: this.player.y,
+      vx: Math.cos(angle) * 460, vy: Math.sin(angle) * 460,
+      spell: sp, life: 1.45
+    });
+    this.updateHUD();
+  },
+
+  applySpellDamage(enemy, sp) {
+    let dmg = sp.damage + (this.player.level - 1) * 6;
+    let isCrit = false;
+    if (enemy.shieldElement === 'ICE') {
+      if (sp.id === 'IGNIS') {
+        enemy.shieldElement = null;
+        enemy.stunTimer = 2.5;
+        dmg = Math.round(dmg * 1.4);
+        isCrit = true;
+        this.addFloatingText(enemy.x, enemy.y-38, '¡ESCUDO ROTO!', '#fbbf24');
+      } else {
+        dmg = Math.round(dmg * 0.30);
+        this.addFloatingText(enemy.x, enemy.y-38, '¡ESCUDO HIELO!', '#38bdf8');
+      }
+    } else if (enemy.weakness === sp.id || enemy.stunTimer > 0) {
+      dmg = Math.round(dmg * 1.45);
+      isCrit = true;
+    }
+    enemy.hp -= dmg;
+    enemy.hurtTimer = 0.22;
+    this.camera.shake = isCrit ? 9 : 4;
+    if (isCrit) this.freezeTimer = 0.04;
+    AudioSys.playHit(isCrit);
+    this.spawnParticles(enemy.x, enemy.y, sp.color, isCrit ? 24 : 14);
+    this.addFloatingText(enemy.x, enemy.y-22, isCrit ? `¡CRÍTICO -${dmg}!` : `-${dmg}`, isCrit ? '#fde047' : '#f87171');
+
+    if (enemy.isFinalBoss && enemy.hp > 0) {
+      const ratio = enemy.hp / enemy.maxHp;
+      if (ratio < 0.35 && enemy.phase < 3) {
+        enemy.phase = 3;
+        enemy.speed = 112;
+        this.camera.shake = 14;
+        this.shockwaves.push({ x: enemy.x, y: enemy.y, r: 20, maxR: 280, color: '#f43f5e', life: 0.6 });
+        UI.toast('¡MALAKOR ENTRA EN FASE 3: FURIA DEL VACÍO!');
+      } else if (ratio < 0.68 && enemy.phase < 2) {
+        enemy.phase = 2;
+        enemy.shieldElement = 'ICE';
+        this.camera.shake = 12;
+        UI.toast('¡MALAKOR FASE 2: ESCUDO GLACIAL E INVOCACIÓN ABISAL!');
+        this.enemies.push(
+          { id:'minion_1_'+Date.now(), name:'Sombra Invocada', type:'wraith', x:enemy.x-70, y:enemy.y-90, hp:90, maxHp:90, speed:110, damage:16, xp:60, shieldElement:null, weakness:'TORMENTA', attackCooldown:1.5, rangedCooldown:3.0, specialCooldown:99, chargingAttack:false, chargeTimer:0, stunTimer:0, hurtTimer:0, dead:false, ranged:true },
+          { id:'minion_2_'+Date.now(), name:'Sombra Invocada', type:'wraith', x:enemy.x-70, y:enemy.y+90, hp:90, maxHp:90, speed:110, damage:16, xp:60, shieldElement:null, weakness:'TORMENTA', attackCooldown:1.5, rangedCooldown:3.0, specialCooldown:99, chargingAttack:false, chargeTimer:0, stunTimer:0, hurtTimer:0, dead:false, ranged:true }
+        );
+      }
+    }
+
+    if (enemy.hp <= 0) {
+      enemy.hp = 0; enemy.dead = true;
+      this.spawnParticles(enemy.x, enemy.y, '#fbbf24', 34);
+      this.gainXp(enemy.xp);
+      this.pickups.push({ x: enemy.x - 12, y: enemy.y, kind: 'mana', value: 35, life: 25 });
+      if (Math.random() < 0.65 || enemy.isBoss) {
+        this.pickups.push({ x: enemy.x + 12, y: enemy.y, kind: 'hp', value: 30, life: 25 });
+      }
+      if (enemy.isBoss) {
+        const q = this.player.quests.find(q => q.type === 'boss');
+        if (q && !q.done) {
+          q.done = true;
+          UI.toast(`¡JEFE DERROTADO: ${enemy.name}!`);
+          this.checkAllStageQuestsCompleted(true);
+        }
+      } else {
+        UI.toast(`${enemy.name} derrotado (+${enemy.xp} XP)`);
+      }
+      this.saveGame(false);
+    }
+    this.updateHUD();
+  },
+
+  spawnParticles(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 50 + Math.random() * 180;
+      this.particles.push({
+        x, y,
+        vx: Math.cos(a)*sp, vy: Math.sin(a)*sp,
+        life: 0.5 + Math.random()*0.5, maxLife: 1,
+        color, size: 2 + Math.random()*3.5
+      });
+    }
+  },
+
+  addFloatingText(x, y, text, color) {
+    this.floatingTexts.push({ x, y, text, color, life: 1.25, vy: -38 });
+  },
+
+  updateHUD() {
+    const p = this.player;
+    document.getElementById('hud-hp-bar').style.width = Math.max(0, (p.hp/p.maxHp)*100) + '%';
+    document.getElementById('hud-mp-bar').style.width = Math.max(0, (p.mp/p.maxMp)*100) + '%';
+    document.getElementById('hud-xp-bar').style.width = Math.max(0, (p.xp/p.nextXp)*100) + '%';
+    document.getElementById('hud-hp-text').textContent = `${Math.round(p.hp)} / ${p.maxHp}`;
+    document.getElementById('hud-mp-text').textContent = `${Math.round(p.mp)} / ${p.maxMp}`;
+    document.getElementById('hud-xp-text').textContent = `${p.xp} / ${p.nextXp}`;
+    document.getElementById('hud-level').textContent = `NV. ${p.level}`;
+    document.getElementById('hud-potions').textContent = p.potions;
+
+    const st = ISLAND_STAGES[this.currentStageNum];
+    document.getElementById('zone-title').textContent = st.name;
+    document.getElementById('stage-badge').textContent = `NIVEL ${this.currentStageNum} / 5`;
+    const pending = this.player.quests.find(q => !q.done);
+    document.getElementById('quest-objective').textContent = pending ? `Misión: ${pending.title}` : '¡Todo completado! Entra al Portal Azul al este';
+
+    if (HandTracker.isCameraActive) {
+      const g = HandTracker.getCurrentGesture();
+      const pinch = HandTracker.isPinching();
+      const mv = HandTracker.getMovementVector();
+      let txt = g === 'NINGUNO' ? 'Mano lista' : g;
+      if (pinch) txt = '👌 PINZA ACTIVA';
+      else if (mv.x !== 0 || mv.y !== 0) txt = '👆 CAMINANDO';
+      document.getElementById('detected-gesture-badge').textContent = txt;
+    }
+
+    const boss = this.enemies.find(e => e.isBoss && !e.dead);
+    if (boss && (this.activeCombatEnemy === boss || Math.hypot(this.player.x - boss.x, this.player.y - boss.y) < 520)) {
+      document.getElementById('boss-hud').classList.add('active');
+      document.getElementById('boss-name').textContent = boss.name;
+      document.getElementById('boss-phase-badge').textContent = boss.isFinalBoss ? `FASE ${boss.phase} / 3` : 'JEFE DE ISLA';
+      document.getElementById('boss-hp-bar').style.width = ((boss.hp/boss.maxHp)*100) + '%';
+    } else {
+      document.getElementById('boss-hud').classList.remove('active');
+    }
+  },
+
+  drawGestureDiagram(type) {
+    const ctx = this.diagramCtx;
+    const w = 84, h = 84;
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, w, h);
+    ctx.save();
+    ctx.translate(w/2, h/2);
+    const drawHand = (offsetX, fingers) => {
+      const hx = offsetX;
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(hx-9, 5, 18, 20);
+      const fx = [-12,-6,0,6,12];
+      fingers.forEach((ext, i) => {
+        ctx.fillStyle = ext ? '#fde047' : '#475569';
+        if (ext) ctx.fillRect(hx+fx[i]-2, -15, 4, 22);
+        else ctx.fillRect(hx+fx[i]-2, 0, 4, 8);
+      });
+    };
+    if (type === 'fist1') drawHand(0, [false,false,false,false,false]);
+    else if (type === 'index2') drawHand(0, [false,true,true,false,false]);
+    else if (type === 'index3') drawHand(0, [false,true,true,true,false]);
+    else if (type === 'open1') drawHand(0, [true,true,true,true,true]);
+    else if (type === 'palms_together') { drawHand(-18, [true,true,true,true,true]); drawHand(18, [true,true,true,true,true]); }
+    else if (type === 'open2') { drawHand(-24, [true,true,true,true,true]); drawHand(24, [true,true,true,true,true]); }
+    else if (type === 'fist_open') { drawHand(-24, [false,false,false,false,false]); drawHand(24, [true,true,true,true,true]); }
+    else if (type === 'peace2') { drawHand(-24, [false,true,true,false,false]); drawHand(24, [false,true,true,false,false]); }
+    else if (type === 'storm_spread') { drawHand(-24, [true,true,true,true,true]); drawHand(24, [true,true,true,true,true]); }
+    else if (type === 'fists_spread') { drawHand(-24, [false,false,false,false,false]); drawHand(24, [false,false,false,false,false]); }
+    else if (type === 'three_both') { drawHand(-24, [false,true,true,true,false]); drawHand(24, [false,true,true,true,false]); }
+    ctx.restore();
+  },
+
+  onPlayerDeath() {
+    this.state = 'GAMEOVER';
+    document.getElementById('gameover-title').textContent = 'HAS CAÍDO EN COMBATE';
+    document.getElementById('gameover-desc').textContent = 'El maná y la vida te abandonaron. Puedes reintentar la isla con toda tu energía restaurada.';
+    document.getElementById('btn-next-stage').style.display = 'none';
+    const btnRetry = document.getElementById('btn-retry-stage');
+    btnRetry.textContent = 'REINTENTAR ISLA';
+    btnRetry.onclick = () => Game.respawnOrRestart();
+    UI.showScreen('screen-gameover');
+  },
+
+  updateEnemies(dt) {
+    let closestCombative = null;
+    let closestDist = 390;
+
+    for (const e of this.enemies) {
+      if (e.dead) continue;
+      if (e.hurtTimer > 0) e.hurtTimer -= dt;
+      if (e.stunTimer > 0) e.stunTimer -= dt;
+      if (e.attackCooldown > 0) e.attackCooldown -= dt;
+      if (e.rangedCooldown > 0) e.rangedCooldown -= dt;
+      if (e.specialCooldown > 0) e.specialCooldown -= dt;
+
+      const d = Math.hypot(this.player.x - e.x, this.player.y - e.y);
+      if (d < closestDist) {
+        closestDist = d;
+        closestCombative = e;
+      }
+
+      if (e.isFinalBoss && e.phase >= 2 && d < 360 && e.stunTimer <= 0) {
+        if (!e.telegraphRing && e.specialCooldown <= 0) {
+          e.specialCooldown = e.phase === 3 ? 4.8 : 6.5;
+          e.telegraphRing = { x: this.player.x, y: this.player.y, r: 125, timer: 1.45, maxTimer: 1.45 };
+        }
+      }
+      if (e.telegraphRing) {
+        e.telegraphRing.timer -= dt;
+        if (e.telegraphRing.timer <= 0) {
+          const ring = e.telegraphRing;
+          e.telegraphRing = null;
+          this.shockwaves.push({ x: ring.x, y: ring.y, r: 15, maxR: ring.r, color: '#f43f5e', life: 0.45 });
+          this.spawnParticles(ring.x, ring.y, '#a855f7', 26);
+          if (Math.hypot(this.player.x - ring.x, this.player.y - ring.y) <= ring.r) {
+            if (this.player.shieldTimer <= 0 && this.player.invulnTimer <= 0) {
+              const dmg = Math.round(e.damage * 1.15);
+              this.player.hp -= dmg;
+              this.player.invulnTimer = 0.85;
+              this.camera.shake = 12;
+              AudioSys.playHit();
+              this.addFloatingText(this.player.x, this.player.y-28, `¡CATACLISMO -${dmg}!`, '#f43f5e');
+              if (this.player.hp <= 0) { this.player.hp = 0; this.onPlayerDeath(); }
+            } else {
+              this.addFloatingText(this.player.x, this.player.y-28, '¡ESCUDO BLOQUEÓ!', '#22d3ee');
+            }
+          }
+        }
+      }
+
+      if (e.ranged && d >= 110 && d < 420 && e.rangedCooldown <= 0 && e.stunTimer <= 0) {
+        e.rangedCooldown = e.isFinalBoss ? (e.phase === 3 ? 1.8 : 2.5) : 3.4;
+        const baseA = Math.atan2(this.player.y - e.y, this.player.x - e.x);
+        const spread = (e.isFinalBoss && e.phase >= 2) ? [-0.24, 0, 0.24] : [0];
+        for (const off of spread) {
+          this.enemyProjectiles.push({
+            x: e.x, y: e.y,
+            vx: Math.cos(baseA + off) * 260,
+            vy: Math.sin(baseA + off) * 260,
+            damage: Math.round(e.damage * 0.75),
+            color: e.isFinalBoss ? '#f43f5e' : '#a855f7',
+            life: 2.1
+          });
+        }
+      }
+
+      if (d < 82 && e.stunTimer <= 0) {
+        if (e.attackCooldown <= 0) {
+          e.attackCooldown = 1.75;
+          e.chargingAttack = true;
+          e.chargeTimer = 0.75;
+        }
+      } else if (d < 460 && e.stunTimer <= 0) {
+        const a = Math.atan2(this.player.y - e.y, this.player.x - e.x);
+        const step = e.speed * dt;
+        this.moveWithCollision(e, Math.cos(a)*step, Math.sin(a)*step, 12, 12);
+      }
+
+      if (e.chargingAttack) {
+        e.chargeTimer -= dt;
+        if (e.chargeTimer <= 0) {
+          e.chargingAttack = false;
+          if (Math.hypot(this.player.x - e.x, this.player.y - e.y) < 110) {
+            if (this.player.shieldTimer <= 0 && this.player.invulnTimer <= 0) {
+              const dmg = e.damage;
+              this.player.hp -= dmg;
+              this.player.invulnTimer = 0.8;
+              this.camera.shake = 8;
+              AudioSys.playHit();
+              this.addFloatingText(this.player.x, this.player.y-26, `-${dmg}`, '#f87171');
+              if (this.player.hp <= 0) { this.player.hp = 0; this.onPlayerDeath(); }
+            } else {
+              this.addFloatingText(this.player.x, this.player.y-26, '¡BLOQUEADO!', '#22d3ee');
+            }
+          }
+        }
+      }
+    }
+
+    this.activeCombatEnemy = closestCombative;
+    this.evaluateCombatSituation(this.activeCombatEnemy);
+  },
+
+  updateProjectiles(dt) {
+    for (let i = this.projectiles.length-1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      p.life -= dt;
+      let hit = false;
+      for (const e of this.enemies) {
+        if (e.dead) continue;
+        const hitRadius = e.isBoss ? 40 : 28;
+        if (Math.hypot(p.x - e.x, p.y - e.y) < hitRadius) {
+          this.applySpellDamage(e, p.spell);
+          hit = true; break;
+        }
+      }
+      if (hit || p.life <= 0) {
+        if (hit) this.spawnParticles(p.x, p.y, p.spell.color, 10);
+        this.projectiles.splice(i, 1);
+      }
+    }
+
+    for (let i = this.enemyProjectiles.length-1; i >= 0; i--) {
+      const ep = this.enemyProjectiles[i];
+      ep.x += ep.vx * dt; ep.y += ep.vy * dt;
+      ep.life -= dt;
+      if (Math.hypot(ep.x - this.player.x, ep.y - this.player.y) < 24) {
+        if (this.player.shieldTimer <= 0 && this.player.invulnTimer <= 0) {
+          this.player.hp -= ep.damage;
+          this.player.invulnTimer = 0.65;
+          this.camera.shake = 6;
+          AudioSys.playHit();
+          this.addFloatingText(this.player.x, this.player.y-24, `-${ep.damage}`, '#f43f5e');
+          if (this.player.hp <= 0) { this.player.hp = 0; this.onPlayerDeath(); }
+        } else {
+          this.addFloatingText(this.player.x, this.player.y-24, '¡ESCUDO!', '#22d3ee');
+        }
+        this.spawnParticles(ep.x, ep.y, ep.color, 10);
+        this.enemyProjectiles.splice(i, 1);
+        continue;
+      }
+      if (ep.life <= 0) this.enemyProjectiles.splice(i, 1);
+    }
+  },
+
+  updatePickups(dt) {
+    for (let i = this.pickups.length-1; i >= 0; i--) {
+      const pk = this.pickups[i];
+      pk.life -= dt;
+      const d = Math.hypot(this.player.x - pk.x, this.player.y - pk.y);
+      if (d < 130) {
+        const a = Math.atan2(this.player.y - pk.y, this.player.x - pk.x);
+        pk.x += Math.cos(a) * 210 * dt;
+        pk.y += Math.sin(a) * 210 * dt;
+      }
+      if (d < 26) {
+        if (pk.kind === 'mana') {
+          this.player.mp = Math.min(this.player.maxMp, this.player.mp + pk.value);
+          this.addFloatingText(this.player.x, this.player.y-22, `+${pk.value} MP`, '#38bdf8');
+        } else {
+          this.player.hp = Math.min(this.player.maxHp, this.player.hp + pk.value);
+          this.addFloatingText(this.player.x, this.player.y-22, `+${pk.value} HP`, '#34d399');
+        }
+        AudioSys.playHover();
+        this.pickups.splice(i, 1);
+        continue;
+      }
+      if (pk.life <= 0) this.pickups.splice(i, 1);
+    }
+  },
+
+  updateParticles(dt) {
+    for (let i = this.particles.length-1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      p.vx *= 0.94; p.vy *= 0.94;
+      p.life -= dt;
+      if (p.life <= 0) this.particles.splice(i, 1);
+    }
+    for (let i = this.shockwaves.length-1; i >= 0; i--) {
+      const sw = this.shockwaves[i];
+      sw.r += (sw.maxR - sw.r) * 8 * dt;
+      sw.life -= dt;
+      if (sw.life <= 0) this.shockwaves.splice(i, 1);
+    }
+  },
+
+  updateFloatingTexts(dt) {
+    for (let i = this.floatingTexts.length-1; i >= 0; i--) {
+      const t = this.floatingTexts[i];
+      t.y += t.vy * dt;
+      t.life -= dt;
+      if (t.life <= 0) this.floatingTexts.splice(i, 1);
+    }
+  },
+
+  update(dt) {
+    this.worldTime += dt;
+    if (this.castCooldown > 0) this.castCooldown -= dt;
+    if (this.player.shieldTimer > 0) this.player.shieldTimer -= dt;
+    if (this.player.invulnTimer > 0) this.player.invulnTimer -= dt;
+    this.player.mp = Math.min(this.player.maxMp, this.player.mp + 6.5 * dt);
+
+    // Primero procesamos la pinza para que bloquee hechizos si se está interactuando
+    this.handlePinchActions(dt);
+
+    if (this.state === 'PLAYING') {
+      this.updatePlayerMovement(dt);
+      this.tryCastFromGesture();
+      this.updateEnemies(dt);
+      this.updatePickups(dt);
+    }
+    this.updateProjectiles(dt);
+    this.updateParticles(dt);
+    this.updateFloatingTexts(dt);
+    this.updateHUD();
+  },
+
+  roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x+r, y);
+    ctx.arcTo(x+w, y, x+w, y+h, r);
+    ctx.arcTo(x+w, y+h, x, y+h, r);
+    ctx.arcTo(x, y+h, x, y, r);
+    ctx.arcTo(x, y, x+w, y, r);
+    ctx.closePath();
+  },
+
+  getNextObjectivePoint() {
+    if (this.world.portal.active) return { x: this.world.portal.x, y: this.world.portal.y, color: '#38bdf8' };
+    const qTalk = this.player.quests.find(q => q.type === 'talk' && !q.done);
+    if (qTalk && this.npcs[0]) return { x: this.npcs[0].x, y: this.npcs[0].y, color: '#fde047' };
+    const cr = this.world.crystals.find(c => !c.collected);
+    if (cr) return { x: cr.x, y: cr.y, color: '#c084fc' };
+    const en = this.enemies.find(e => !e.dead && !e.isBoss);
+    if (en) return { x: en.x, y: en.y, color: '#f97316' };
+    const boss = this.enemies.find(e => !e.dead && e.isBoss);
+    if (boss) return { x: boss.x, y: boss.y, color: '#f43f5e' };
+    return null;
+  },
+
+  draw() {
+    const ctx = this.ctx;
+    const cw = this.canvas.width, ch = this.canvas.height;
+    const stage = this.getCurrentZone();
+    if (!stage) { ctx.fillStyle = '#0b0d17'; ctx.fillRect(0, 0, cw, ch); return; }
+
+    let camX = this.player.x - cw/2;
+    let camY = this.player.y - ch/2;
+    camX = Math.max(0, Math.min(this.world.width - cw, camX));
+    camY = Math.max(0, Math.min(this.world.height - ch, camY));
+    if (this.world.width < cw) camX = (this.world.width - cw) / 2;
+    if (this.world.height < ch) camY = (this.world.height - ch) / 2;
+    this.camera.x = camX; this.camera.y = camY;
+
+    let sx = 0, sy = 0;
+    if (this.camera.shake > 0) {
+      sx = (Math.random()-0.5) * this.camera.shake;
+      sy = (Math.random()-0.5) * this.camera.shake;
+      this.camera.shake *= 0.85;
+      if (this.camera.shake < 0.3) this.camera.shake = 0;
+    }
+
+    ctx.fillStyle = stage.oceanColor;
+    ctx.fillRect(0, 0, cw, ch);
+    const t = this.worldTime;
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 24; i++) {
+      const wy = (i * 44 + t * 18) % ch;
+      ctx.beginPath();
+      for (let wx = 0; wx < cw; wx += 32) {
+        const yy = wy + Math.sin((wx + t*38) * 0.012) * 5;
+        if (wx === 0) ctx.moveTo(wx, yy); else ctx.lineTo(wx, yy);
+      }
+      ctx.stroke();
+    }
+
+    ctx.save();
+    ctx.translate(-camX + sx, -camY + sy);
+
+    const isl = this.world.islandRect;
+
+    const foamExpand = 8 + Math.sin(t * 2.5) * 4;
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.28)';
+    ctx.lineWidth = 5;
+    this.roundRect(ctx, isl.x - foamExpand, isl.y - foamExpand, isl.w + foamExpand*2, isl.h + foamExpand*2, 78);
+    ctx.stroke();
+
+    ctx.fillStyle = stage.sandColor;
+    this.roundRect(ctx, isl.x, isl.y, isl.w, isl.h, 70);
+    ctx.fill();
+
+    ctx.fillStyle = stage.groundColor;
+    this.roundRect(ctx, isl.x+28, isl.y+28, isl.w-56, isl.h-56, 52);
+    ctx.fill();
+
+    ctx.fillStyle = '#5c3a1e';
+    ctx.fillRect(isl.x - 58, 466, 92, 48);
+    ctx.fillStyle = '#78350f';
+    for (let bx = isl.x - 54; bx < isl.x + 28; bx += 12) {
+      ctx.fillRect(bx, 466, 9, 48);
+    }
+    const boatBob = Math.sin(t * 2.2) * 3;
+    ctx.fillStyle = '#92400e';
+    ctx.beginPath();
+    ctx.ellipse(isl.x - 75, 535 + boatBob, 26, 11, 0.15, 0, Math.PI*2);
+    ctx.fill();
+    ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.5; ctx.stroke();
+
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.fillRect(isl.x+32, isl.y + isl.h/2 - 34, isl.w-64, 68);
+    ctx.fillStyle = stage.pathColor;
+    ctx.fillRect(isl.x+36, isl.y + isl.h/2 - 28, isl.w-72, 56);
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    for (let px = isl.x + 50; px < isl.x + isl.w - 60; px += 36) {
+      ctx.fillRect(px, isl.y + isl.h/2 - 18, 18, 12);
+      ctx.fillRect(px + 14, isl.y + isl.h/2 + 6, 18, 12);
+    }
+
+    const cx = isl.x + isl.w * 0.48, cy = isl.y + isl.h * 0.5;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(t * 0.18);
+    ctx.strokeStyle = stage.stageNum === 5 ? 'rgba(244,63,94,0.28)' : 'rgba(56,189,248,0.25)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(0, 0, 74, 0, Math.PI*2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, 52, 0, Math.PI*2); ctx.stroke();
+    for (let r = 0; r < 6; r++) {
+      const a = (r * Math.PI) / 3;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a)*52, Math.sin(a)*52);
+      ctx.lineTo(Math.cos(a)*74, Math.sin(a)*74);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    for (const d of this.world.decorations) {
+      const pulse = 0.65 + 0.35 * Math.sin(t*2.4 + d.phase);
+      if (d.kind === 'tuft') {
+        ctx.fillStyle = 'rgba(255,255,255,0.06)';
+        ctx.fillRect(d.x-3, d.y, 2, 4);
+        ctx.fillRect(d.x+1, d.y-1, 2, 5);
+      } else if (d.kind === 'flower') {
+        ctx.fillStyle = `rgba(244,114,182,${pulse})`;
+        ctx.fillRect(d.x-2, d.y-2, 4, 4);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(d.x-1, d.y-1, 2, 2);
+      } else if (d.kind === 'mushroom') {
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(d.x-1, d.y, 2, 3);
+        ctx.fillStyle = `rgba(168,85,247,${pulse})`;
+        ctx.beginPath(); ctx.arc(d.x, d.y, 3.5, Math.PI, 0); ctx.fill();
+      } else if (d.kind === 'snow') {
+        ctx.fillStyle = `rgba(224,242,254,${pulse*0.75})`;
+        ctx.beginPath(); ctx.arc(d.x, d.y, d.size, 0, Math.PI*2); ctx.fill();
+      } else if (d.kind === 'rune') {
+        ctx.strokeStyle = `rgba(56,189,248,${pulse*0.7})`;
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(d.x-2, d.y-2, 5, 5);
+      } else {
+        ctx.fillStyle = `rgba(244,63,94,${pulse*0.8})`;
+        ctx.beginPath(); ctx.arc(d.x, d.y, 2.4, 0, Math.PI*2); ctx.fill();
+      }
+    }
+
+    for (const pr of this.world.props) {
+      if (pr.type === 'lantern') {
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(pr.x-2, pr.y-14, 4, 16);
+        const glow = 0.22 + 0.08 * Math.sin(t*5 + pr.x);
+        ctx.fillStyle = `rgba(251, 191, 36, ${glow})`;
+        ctx.beginPath(); ctx.arc(pr.x, pr.y-16, 28, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(pr.x-3, pr.y-19, 6, 6);
+      } else if (pr.type === 'brazier') {
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(pr.x-8, pr.y-6, 16, 10);
+        const glow = 0.25 + 0.1 * Math.sin(t*6 + pr.y);
+        ctx.fillStyle = pr.color === '#38bdf8' ? `rgba(56,189,248,${glow})` : (pr.color === '#a855f7' ? `rgba(168,85,247,${glow})` : `rgba(249,115,22,${glow})`);
+        ctx.beginPath(); ctx.arc(pr.x, pr.y-10, 34, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = pr.color;
+        ctx.beginPath(); ctx.arc(pr.x, pr.y-10, 6 + Math.sin(t*9)*1.5, 0, Math.PI*2); ctx.fill();
+      } else if (pr.type === 'crates') {
+        ctx.fillStyle = '#92400e';
+        ctx.fillRect(pr.x, pr.y, 16, 16);
+        ctx.fillRect(pr.x+18, pr.y+4, 14, 14);
+        ctx.strokeStyle = '#451a03'; ctx.lineWidth = 1.5;
+        ctx.strokeRect(pr.x, pr.y, 16, 16);
+      } else if (pr.type === 'void_throne') {
+        ctx.fillStyle = '#2e1065';
+        ctx.beginPath(); ctx.arc(pr.x, pr.y, 68, 0, Math.PI*2); ctx.fill();
+        ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(pr.x, pr.y, 68, 0, Math.PI*2); ctx.stroke();
+      }
+    }
+
+    if (this.world.portal) {
+      const pr = this.world.portal;
+      if (pr.active) {
+        const pulse = 0.72 + 0.28*Math.sin(t*4.5);
+        ctx.fillStyle = `rgba(56,189,248,${pulse*0.35})`;
+        ctx.beginPath(); ctx.arc(pr.x, pr.y, 58, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = `rgba(56,189,248,${pulse})`;
+        ctx.beginPath(); ctx.arc(pr.x, pr.y, 38, 0, Math.PI*2); ctx.fill();
+        ctx.strokeStyle = '#fde047'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(pr.x, pr.y, 44, 0, Math.PI*2); ctx.stroke();
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 12px Inter';
+        ctx.textAlign = 'center';
+        ctx.fillText('PORTAL ACTIVO', pr.x, pr.y-52);
+      } else {
+        ctx.fillStyle = 'rgba(71,85,105,0.45)';
+        ctx.beginPath(); ctx.arc(pr.x, pr.y, 28, 0, Math.PI*2); ctx.fill();
+        ctx.strokeStyle = '#64748b'; ctx.lineWidth = 2; ctx.stroke();
+      }
+    }
+
+    for (const cr of this.world.crystals) {
+      if (cr.collected) continue;
+      const floatY = Math.sin(t*3 + cr.x) * 3;
+      ctx.fillStyle = 'rgba(168,85,247,0.25)';
+      ctx.beginPath(); ctx.arc(cr.x, cr.y, 22, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#a855f7';
+      ctx.beginPath();
+      ctx.moveTo(cr.x, cr.y-15+floatY);
+      ctx.lineTo(cr.x+11, cr.y+floatY);
+      ctx.lineTo(cr.x, cr.y+15+floatY);
+      ctx.lineTo(cr.x-11, cr.y+floatY);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#f3e8ff'; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+
+    for (const o of this.world.obstacles) {
+      if (o.type === 'water') continue;
+      ctx.fillStyle = 'rgba(0,0,0,0.32)';
+      ctx.fillRect(o.x+4, o.y+o.h-6, o.w, 10);
+
+      if (o.type === 'house') {
+        ctx.fillStyle = o.color;
+        ctx.fillRect(o.x, o.y, o.w, o.h);
+        ctx.strokeStyle = '#451a03'; ctx.lineWidth = 3;
+        ctx.strokeRect(o.x, o.y, o.w, o.h);
+        ctx.fillStyle = '#451a03';
+        ctx.fillRect(o.x + o.w/2 - 12, o.y + o.h - 36, 24, 36);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(o.x + 20, o.y + 28, 22, 22);
+        ctx.fillRect(o.x + o.w - 42, o.y + 28, 22, 22);
+        ctx.fillStyle = o.roof;
+        ctx.beginPath();
+        ctx.moveTo(o.x-10, o.y);
+        ctx.lineTo(o.x + o.w/2, o.y-42);
+        ctx.lineTo(o.x+o.w+10, o.y);
+        ctx.closePath(); ctx.fill();
+      } else if (o.type === 'tree') {
+        ctx.fillStyle = '#5c3a1e';
+        ctx.fillRect(o.x+o.w/2-5, o.y+o.h-14, 10, 16);
+        ctx.fillStyle = '#14532d';
+        ctx.beginPath(); ctx.arc(o.x+o.w/2, o.y+o.h/2+2, o.w/2+7, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#166534';
+        ctx.beginPath(); ctx.arc(o.x+o.w/2-3, o.y+o.h/2-3, o.w/2+2, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#22c55e';
+        ctx.beginPath(); ctx.arc(o.x+o.w/2-6, o.y+o.h/2-7, o.w/3, 0, Math.PI*2); ctx.fill();
+      } else if (o.type === 'ice_pillar') {
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(o.x+4, o.y, o.w-8, o.h);
+        ctx.fillStyle = '#bae6fd';
+        ctx.fillRect(o.x+8, o.y+4, 10, o.h-8);
+      } else if (o.type === 'void_pillar') {
+        ctx.fillStyle = '#1e1b4b';
+        ctx.fillRect(o.x, o.y, o.w, o.h);
+        ctx.fillStyle = '#a855f7';
+        ctx.fillRect(o.x+o.w/2-3, o.y+8, 6, o.h-16);
+      } else if (o.type === 'obsidian_rock') {
+        ctx.fillStyle = '#292524';
+        ctx.beginPath(); ctx.arc(o.x+o.w/2, o.y+o.h/2, o.w/2, 0, Math.PI*2); ctx.fill();
+        ctx.strokeStyle = '#f97316'; ctx.lineWidth = 1.5; ctx.stroke();
+      } else if (o.type === 'fountain') {
+        ctx.fillStyle = '#475569';
+        ctx.beginPath(); ctx.arc(o.x+o.w/2, o.y+o.h/2, o.w/2+4, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#0284c7';
+        ctx.beginPath(); ctx.arc(o.x+o.w/2, o.y+o.h/2, o.w/2-2, 0, Math.PI*2); ctx.fill();
+        ctx.strokeStyle = '#bae6fd'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(o.x+o.w/2, o.y+o.h/2, 10 + Math.sin(t*4)*4, 0, Math.PI*2); ctx.stroke();
+      }
+    }
+
+    for (const pk of this.pickups) {
+      const bob = Math.sin(t*6 + pk.x) * 3;
+      ctx.fillStyle = pk.kind === 'mana' ? '#38bdf8' : '#34d399';
+      ctx.beginPath(); ctx.arc(pk.x, pk.y + bob, 7, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(pk.x-2, pk.y-2 + bob, 2.5, 0, Math.PI*2); ctx.fill();
+    }
+
+    const npcSprite = SpriteFactory.cache['npc_elder'];
+    for (const npc of this.npcs) {
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath(); ctx.ellipse(npc.x, npc.y+2, 13, 5, 0, 0, Math.PI*2); ctx.fill();
+      ctx.drawImage(npcSprite, npc.x-16, npc.y-40, 32, 40);
+      ctx.fillStyle = '#fde047';
+      ctx.font = 'bold 11px Inter';
+      ctx.textAlign = 'center';
+      ctx.fillText(npc.name, npc.x, npc.y-46);
+    }
+
+    for (const e of this.enemies) {
+      if (e.dead) continue;
+      if (e.telegraphRing) {
+        const tr = e.telegraphRing;
+        const prog = 1 - (tr.timer / tr.maxTimer);
+        ctx.fillStyle = 'rgba(244, 63, 94, 0.18)';
+        ctx.beginPath(); ctx.arc(tr.x, tr.y, tr.r, 0, Math.PI*2); ctx.fill();
+        ctx.strokeStyle = '#f43f5e'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(tr.x, tr.y, tr.r * prog, 0, Math.PI*2); ctx.stroke();
+      }
+
+      const sprite = SpriteFactory.cache[e.type];
+      if (!sprite) continue;
+      const scale = e.isFinalBoss ? 2.6 : (e.isBoss ? 2.2 : 1.6);
+      const w = sprite.width * scale, h = sprite.height * scale;
+
+      ctx.fillStyle = 'rgba(0,0,0,0.38)';
+      ctx.beginPath(); ctx.ellipse(e.x, e.y+h/2-2, w*0.42, 6, 0, 0, Math.PI*2); ctx.fill();
+
+      let alpha = 1;
+      if (e.hurtTimer > 0) alpha = 0.5 + 0.5*Math.random();
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(sprite, e.x-w/2, e.y-h/2, w, h);
+      ctx.globalAlpha = 1;
+
+      if (e.isFinalBoss) {
+        for (let k = 0; k < 3; k++) {
+          const oa = t * 2.5 + (k * Math.PI * 2) / 3;
+          ctx.fillStyle = '#a855f7';
+          ctx.beginPath(); ctx.arc(e.x + Math.cos(oa)*56, e.y + Math.sin(oa)*36, 6, 0, Math.PI*2); ctx.fill();
+        }
+      }
+
+      const barW = e.isBoss ? 68 : 42;
+      const hpPct = (e.hp/e.maxHp)*100;
+      ctx.fillStyle = 'rgba(0,0,0,0.75)';
+      ctx.fillRect(e.x-barW/2, e.y-h/2-13, barW, 6);
+      ctx.fillStyle = hpPct > 50 ? '#22c55e' : (hpPct > 25 ? '#eab308' : '#ef4444');
+      ctx.fillRect(e.x-barW/2, e.y-h/2-13, barW*hpPct/100, 6);
+
+      if (e.shieldElement === 'ICE') {
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(e.x, e.y, w/2+5, 0, Math.PI*2); ctx.stroke();
+      }
+      if (e.stunTimer > 0) {
+        ctx.fillStyle = '#fde047';
+        ctx.font = 'bold 15px Inter';
+        ctx.textAlign = 'center';
+        ctx.fillText('★ ATURDIDO', e.x, e.y-h/2-20);
+      }
+    }
+
+    ctx.fillStyle = 'rgba(0,0,0,0.38)';
+    ctx.beginPath(); ctx.ellipse(this.player.x, this.player.y+4, 13, 5, 0, 0, Math.PI*2); ctx.fill();
+    const mageSprite = SpriteFactory.cache['mage_0'];
+    const bob = Math.sin(this.player.animTimer*2) * 2;
+    ctx.drawImage(mageSprite, this.player.x-16, this.player.y-36+bob, 32, 40);
+
+    if (this.player.shieldTimer > 0) {
+      const alpha = 0.45 + 0.3*Math.sin(t*8);
+      ctx.strokeStyle = `rgba(34,211,238,${alpha})`;
+      ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.arc(this.player.x, this.player.y-14, 36, 0, Math.PI*2); ctx.stroke();
+    }
+
+    const obj = this.getNextObjectivePoint();
+    if (obj && this.state === 'PLAYING') {
+      const distObj = Math.hypot(obj.x - this.player.x, obj.y - this.player.y);
+      if (distObj > 95) {
+        const ang = Math.atan2(obj.y - this.player.y, obj.x - this.player.x);
+        const ax = this.player.x + Math.cos(ang) * 44;
+        const ay = this.player.y - 12 + Math.sin(ang) * 44;
+        ctx.save();
+        ctx.translate(ax, ay);
+        ctx.rotate(ang);
+        ctx.fillStyle = obj.color;
+        ctx.beginPath();
+        ctx.moveTo(8, 0); ctx.lineTo(-5, -5); ctx.lineTo(-5, 5);
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    const near = this.getNearbyInteractable();
+    if (near && this.state === 'PLAYING') {
+      const label = HandTracker.isCameraActive ? '👌 Pinza (dedos abiertos) o [E]' : 'Pulsa [E] para interactuar';
+      ctx.fillStyle = 'rgba(15,23,42,0.92)';
+      ctx.fillRect(this.player.x-105, this.player.y-72, 210, 23);
+      ctx.strokeStyle = '#fde047'; ctx.lineWidth = 1.5;
+      ctx.strokeRect(this.player.x-105, this.player.y-72, 210, 23);
+      ctx.fillStyle = '#fde047';
+      ctx.font = 'bold 12px Inter';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, this.player.x, this.player.y-56);
+    }
+
+    for (const sw of this.shockwaves) {
+      ctx.globalAlpha = Math.max(0, sw.life * 2);
+      ctx.strokeStyle = sw.color;
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI*2); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    for (const p of this.projectiles) {
+      ctx.fillStyle = p.spell.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 11, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = p.spell.secondaryColor;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI*2); ctx.fill();
+    }
+    for (const ep of this.enemyProjectiles) {
+      ctx.fillStyle = ep.color;
+      ctx.beginPath(); ctx.arc(ep.x, ep.y, 9, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath(); ctx.arc(ep.x, ep.y, 4, 0, Math.PI*2); ctx.fill();
+    }
+
+    for (const p of this.particles) {
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    for (const txt of this.floatingTexts) {
+      ctx.globalAlpha = Math.min(1, txt.life);
+      ctx.fillStyle = txt.color;
+      ctx.font = 'bold 16px Inter';
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = '#000'; ctx.lineWidth = 3;
+      ctx.strokeText(txt.text, txt.x, txt.y);
+      ctx.fillText(txt.text, txt.x, txt.y);
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.restore();
+  },
+
+  drawCameraFeeds() {
+    if (HandTracker.isCameraActive) {
+      HandTracker.drawSkeleton(this.miniCamCtx, 210, 135);
+    }
+    if (document.getElementById('screen-calibration').classList.contains('active')) {
+      HandTracker.drawSkeleton(this.calibCtx, 640, 480);
+      const pinchTxt = HandTracker.isPinching() ? '👌 PINZA (INTERACTUAR)' : HandTracker.getCurrentGesture();
+      document.getElementById('calib-detected-name').textContent = pinchTxt;
+      const hands = HandTracker.handsData || [];
+      document.getElementById('calib-hands-info').textContent =
+        `Manos: ${hands.length} | Izq: ${HandTracker.leftHand ? HandTracker.leftHand.poseLabel : '-'} | Der: ${HandTracker.rightHand ? HandTracker.rightHand.poseLabel : '-'}`;
+    }
+  },
+
+  loop(t) {
+    if (!this.lastTime) this.lastTime = t;
+    let dt = (t - this.lastTime) / 1000;
+    this.lastTime = t;
+    dt = Math.min(dt, 0.05);
+    if (this.freezeTimer > 0) { this.freezeTimer -= dt; dt *= 0.15; }
+
+    if (this.state !== 'MENU') this.update(dt);
+    this.draw();
+    this.drawCameraFeeds();
+
+    requestAnimationFrame((t) => this.loop(t));
+  }
+};
+
+/* -------------------- 6. UI -------------------- */
+const UI = {
+  _currentModal: null,
+  _toastTimer: null,
+  _calibFromGame: false,
+
+  showScreen(id) {
+    this.hideAllScreens();
+    document.getElementById(id).classList.add('active');
+  },
+  hideAllScreens() {
+    document.querySelectorAll('.overlay-screen').forEach(el => el.classList.remove('active'));
+  },
+  toast(msg) {
+    const el = document.getElementById('toast-banner');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(this._toastTimer);
+    this._toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+  },
+  toggleModal(type) {
+    const modal = document.getElementById('screen-modal');
+    const title = document.getElementById('modal-title');
+    const body = document.getElementById('modal-body');
+    if (modal.classList.contains('active') && this._currentModal === type) { this.closeModal(); return; }
+    this._currentModal = type;
+    body.innerHTML = '';
+    if (type === 'spellbook') {
+      title.textContent = 'LIBRO DE HECHIZOS';
+      for (const sp of Object.values(SPELLS)) {
+        const unlocked = Game.player.unlockedSpells[sp.id];
+        const card = document.createElement('div');
+        card.className = 'spell-card ' + (unlocked ? 'unlocked' : 'locked');
+        card.innerHTML = `
+          <div style="font-weight:800; color:${sp.color}; font-size:1.1rem;">${sp.name}</div>
+          <div style="font-size:0.8rem; color:#94a3b8; margin:4px 0;">${sp.element} · ${sp.hands} mano(s) · ${sp.mana} MP</div>
+          <div style="font-size:0.88rem; color:#e2e8f0;">${sp.gestureDesc}</div>
+          <div style="font-size:0.78rem; color:#64748b; margin-top:6px;">${unlocked ? '✓ Desbloqueado · Tecla ' + sp.keyFallback : '🔒 Bloqueado'}</div>`;
+        body.appendChild(card);
+      }
+    } else if (type === 'inventory') {
+      title.textContent = 'INVENTARIO';
+      for (const item of Game.player.inventory) {
+        const card = document.createElement('div');
+        card.className = 'spell-card unlocked';
+        card.innerHTML = `
+          <div style="font-weight:800; color:#fde047;">${item.name}</div>
+          <div style="font-size:0.88rem; color:#e2e8f0; margin-top:4px;">${item.desc}</div>
+          <div style="font-size:0.78rem; color:#64748b; margin-top:6px;">Cantidad: ${item.count}</div>`;
+        body.appendChild(card);
+      }
+      if (Game.player.potions > 0) {
+        const card = document.createElement('div');
+        card.className = 'spell-card unlocked';
+        card.innerHTML = `<div style="font-weight:800; color:#34d399;">Pociones</div><div style="font-size:0.88rem; color:#e2e8f0;">Restaura HP y MP [Q]</div><div style="font-size:0.78rem; color:#64748b; margin-top:6px;">Cantidad: ${Game.player.potions}</div>`;
+        body.appendChild(card);
+      }
+    } else if (type === 'quests') {
+      title.textContent = 'MISIONES';
+      for (const q of Game.player.quests) {
+        const card = document.createElement('div');
+        card.className = 'spell-card ' + (q.done ? 'unlocked' : 'locked');
+        card.innerHTML = `
+          <div style="font-weight:800; color:${q.done ? '#22c55e' : '#fde047'};">${q.done ? '✓ ' : '○ '}${q.title}</div>
+          <div style="font-size:0.88rem; color:#e2e8f0; margin-top:4px;">${q.desc}</div>
+          ${q.progress !== undefined ? `<div style="font-size:0.78rem; color:#64748b; margin-top:6px;">${q.progress}/${q.target}</div>` : ''}`;
+        body.appendChild(card);
+      }
+    }
+    modal.classList.add('active');
+  },
+  closeModal() {
+    document.getElementById('screen-modal').classList.remove('active');
+    this._currentModal = null;
+  },
+  openCalibration(fromGame) {
+    this._calibFromGame = fromGame;
+    this.showScreen('screen-calibration');
+  },
+  closeCalibration() {
+    if (this._calibFromGame && Game.state !== 'MENU') {
+      this.hideAllScreens();
+    } else {
+      this.showScreen('screen-menu');
+    }
+  },
+  closeSubScreen() {
+    if (Game.state === 'PAUSED') {
+      this.showScreen('screen-pause');
+    } else {
+      this.showScreen('screen-menu');
+    }
+  },
+  toggleFullscreen() {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+    else document.exitFullscreen?.();
+  }
+};
+
+/* -------------------- 7. INIT -------------------- */
+Game.init();
+</script>
+</body>
+</html>
